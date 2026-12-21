@@ -37,3 +37,4 @@ cut_*.png = 시트에서 잘라낸 조각. 주의: tools/make_sprites.py를 다�
 - gem_counter_top.png -> assets/counter_top.png; gem_items2.png -> assets/gen/goods_*.png (tools/make_counter_items.py): P0 counter prototype
 - gem_title.png -> assets/title_art.png; gem_opening.png (panels 2,3) + gem_opening1.png (panel 1, plain moon sign) -> assets/opening_1..3.png (tools/make_front_art.py)
 - gem_props.png -> assets/gen/microwave.png, microwave_on.png, tip_jar.png (tools/make_props.py): P2 heat request + tip jar
+- gem_scanner_gun.png -> assets/gen/scanner_gun.png (tools/make_gun.py): hand-scanner aim prototype

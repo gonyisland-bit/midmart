@@ -156,6 +156,15 @@ func _ready() -> void:
 	add_child(frontend)
 	panel.theme = frontend.theme_ui
 	audio.start()
+	if "--aim" in OS.get_cmdline_user_args():
+		get_tree().change_scene_to_file.call_deferred("res://scenes/aim.tscn")
+		return
+	if Engine.has_meta("open_menu"):   # back from the hand-scanner prototype
+		Engine.remove_meta("open_menu")
+		state = "menu"
+		_close_panel()
+		frontend.show_menu()
+		return
 	_show_title()
 
 
