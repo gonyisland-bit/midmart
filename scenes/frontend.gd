@@ -1,7 +1,7 @@
 extends Node2D
 ## Title screen, opening comic and the "근무 일지" (night select) menu for the shift prototype.
 
-const PIXEL_SHADER: Shader = preload("res://assets/shaders/pixel_smooth.gdshader")
+const Pixel := preload("res://scenes/pixel.gd")
 const OPENING := [
 	["res://assets/opening_1.png", "자정. 오늘부터 동네 편의점\n야간 알바를 시작했다."],
 	["res://assets/opening_2.png", "사장님은 쪽지 한 장만 남기고 퇴근했다.\n\"밤엔 가끔 이상한 손님이 와.\n침착하게 계산만 하면 돼.\""],
@@ -29,10 +29,7 @@ func _ready() -> void:
 	art.texture = load("res://assets/title_art.png")
 	art.position = Vector2(180, 320)
 	art.scale = Vector2(0.5, 0.5)
-	var m := ShaderMaterial.new()
-	m.shader = PIXEL_SHADER
-	art.material = m
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	Pixel.setup(art)
 	add_child(art)
 	dim = _rect(Color(0.02, 0.02, 0.06, 0.0))
 	add_child(dim)
@@ -262,10 +259,7 @@ func _show_panel(i: int) -> void:
 	s.texture = load(OPENING[i][0])
 	s.centered = false
 	s.scale = Vector2(_op_scale, _op_scale)
-	var m := ShaderMaterial.new()
-	m.shader = PIXEL_SHADER
-	s.material = m
-	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	Pixel.setup(s)
 	var w := s.texture.get_width() * _op_scale
 	var h := s.texture.get_height() * _op_scale
 	_op_y += h + 58.0

@@ -7,7 +7,7 @@ extends Node2D
 signal landed(item: Node2D)
 
 const BarcodeSticker := preload("res://scenes/barcode_sticker.gd")
-const PIXEL_SHADER: Shader = preload("res://assets/shaders/pixel_smooth.gdshader")
+const Pixel := preload("res://scenes/pixel.gd")
 const HEIGHT := 92.0
 const BAR_SIZE := Vector2(28, 16)
 
@@ -62,10 +62,7 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture = tex
 	_sprite.scale = Vector2(sc, sc)
-	var mat := ShaderMaterial.new()
-	mat.shader = PIXEL_SHADER
-	_sprite.material = mat
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	Pixel.setup(_sprite)
 	_body.add_child(_sprite)
 	_barcode = BarcodeSticker.new()
 	_barcode.setup(BAR_SIZE, randi())

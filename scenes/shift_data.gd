@@ -23,7 +23,7 @@ const NIGHTS := [
 	{"title": "첫 출근", "customers": 6, "items": Vector2i(1, 2), "air": Vector2(2.3, 2.6), "flips": Vector2i(1, 2), "spin": 0.0, "double": 0.0, "patience": 1.25,
 		"tag": "천천히 익혀 봐요",
 		"note": "손님이 물건을 툭 던져 줄 거야. 스캐너를 겨누고 있다가 바코드가 보일 때 손을 떼면 삑!",
-		"after": "첫 출근 수고했어! 내일은 단골들이 와. 다들 던지는 버릇이 조금씩 달라."},
+		"after": "첫 출근 수고했어! 팁: PERFECT를 5번 연속하면 FEVER, 팁이 두 배야. 내일은 단골들이 와."},
 	{"title": "단골의 밤", "customers": 7, "items": Vector2i(1, 3), "air": Vector2(2.1, 2.5), "flips": Vector2i(1, 3), "spin": 0.0, "double": 0.0, "patience": 1.15,
 		"tag": "단골 손님들",
 		"note": "김 대리는 급하게 던지고, 박 할아버지는 살살 던져 주셔. 손님마다 박자를 맞춰 봐.",

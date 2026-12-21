@@ -12,7 +12,7 @@ const ThrownItem := preload("res://scenes/game/thrown_item.gd")
 const Scanner := preload("res://scenes/game/scanner.gd")
 const Fx := preload("res://scenes/game/fx.gd")
 const BotPlayer := preload("res://scenes/game/bot.gd")
-const PIXEL_SHADER: Shader = preload("res://assets/shaders/pixel_smooth.gdshader")
+const Pixel := preload("res://scenes/pixel.gd")
 const NIGHTS: Array = D.NIGHTS
 
 const CUST_HOME := Vector2(180, 200)
@@ -22,6 +22,7 @@ const MAX_ANGRY := 3
 const MISS_COOLDOWN := 0.25
 const SAVE_FILE := "user://shift_save.json"
 const ENDLESS_NIGHT := 8
+const FEVER_COMBO := 5      # PERFECTs in a row that start FEVER (double combo tips)
 
 var night: int = 1
 var state: String = "menu"   # menu, intro_card, intro, serving, result
@@ -55,6 +56,9 @@ var to_throw: Array = []
 var airborne: Array = []
 var cooldown: float = 0.0
 var hint_done: bool = false
+var fever: bool = false
+var fever_glow: TextureRect
+var _tex_cache: Array = []   # textures decoded up front so no customer pops in with a hitch
 
 var save_path: String = SAVE_FILE
 var save := {"unlocked": 1, "stars": {}, "best": {}, "opening_seen": false, "haptics": true, "wallet": 0,
@@ -110,6 +114,7 @@ func _ready() -> void:
 		save_path = "user://shift_save_bot.json"
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	load_game()
+	_warm_textures()
 	audio = ShiftAudio.new()
 	add_child(audio)
 	apply_settings()
@@ -135,10 +140,7 @@ func _sprite(path: String, pos: Vector2, sc: float, centered := true) -> Sprite2
 	s.centered = centered
 	s.position = pos
 	s.scale = Vector2(sc, sc)
-	var m := ShaderMaterial.new()
-	m.shader = PIXEL_SHADER
-	s.material = m
-	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	Pixel.setup(s)
 	return s
 
 
@@ -188,6 +190,27 @@ func _build_scene() -> void:
 	dark_flash = _rect(Vector2(-60, -80), Vector2(480, 800), Color(0, 0, 0.04, 0))
 	dark_flash.z_index = 33
 	add_child(dark_flash)
+	fever_glow = TextureRect.new()   # neon edge glow while FEVER is on
+	var gt := GradientTexture2D.new()
+	gt.width = 120
+	gt.height = 200
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.05, 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 0.25, 0.8, 0.0))
+	g.set_color(1, Color(1, 0.25, 0.8, 0.9))
+	g.add_point(0.6, Color(1, 0.25, 0.8, 0.0))
+	gt.gradient = g
+	fever_glow.texture = gt
+	fever_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fever_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	fever_glow.position = Vector2(-60, -80)
+	fever_glow.size = Vector2(480, 800)
+	fever_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fever_glow.modulate.a = 0.0
+	fever_glow.z_index = 34
+	add_child(fever_glow)
 	scanner = Scanner.new()
 	scanner.z_index = 35
 	scanner.fired.connect(_on_fired)
@@ -319,6 +342,7 @@ func _reset_counts() -> void:
 	perfect_customers = 0
 	tips = 0
 	tips_shown = 0
+	_set_fever(false)
 	combo = 0
 	best_combo = 0
 	shots = 0
@@ -751,7 +775,7 @@ func _on_landed(it: Node2D) -> void:
 	if it.scanned or not airborne.has(it):
 		return
 	drops += 1
-	combo = 0
+	_break_combo()
 	cust_clean = false
 	patience -= 0.8
 	SoundManager.play_flip()
@@ -811,7 +835,7 @@ func _customer_done(happy: bool) -> void:
 		bag.texture = load("res://assets/gen/bag_empty.png")
 	else:
 		angry += 1
-		combo = 0
+		_break_combo()
 		_set_mood("angry")
 		_say(_leave_line(false), 0.8)
 		fx.float_text(Vector2(180, 150), "손님이 화났어요!", Color(1, 0.5, 0.45), 16)
@@ -889,7 +913,7 @@ func _on_fired(aim: Vector2) -> void:
 	if level >= 1:
 		_scan(j[1], level == 2)
 		return
-	combo = 0
+	_break_combo()
 	cust_clean = false
 	cooldown = MISS_COOLDOWN
 	patience -= 0.5
@@ -913,13 +937,19 @@ func _scan(it: Node2D, perfect: bool) -> void:
 		perfects += 1
 		combo += 1
 		best_combo = maxi(best_combo, combo)
-		tips += 5 * mini(combo, 10)
+		tips += 5 * mini(combo, 10) * (2 if fever else 1)
+		fx.ring(c, Color(1, 0.4, 0.9) if fever else Color(1, 0.95, 0.55), 56.0 if fever else 44.0)
+		if combo == FEVER_COMBO:
+			_set_fever(true)
+		elif combo >= 10 and combo % 5 == 0:
+			fx.big_text("%d 연속!" % combo, 400, Color(1, 0.9, 0.4), 28)
+			SoundManager.play_fever()
 		SoundManager.play_perfect(combo)
 		fx.float_text(c + Vector2(0, -34), "BEEP! PERFECT" + (" x%d" % combo if combo > 1 else ""), Color(1, 0.95, 0.5), 15)
 		fx.shake(0.18 if combo < 5 else 0.3)
 		fx.hit_stop(0.05)
 	else:
-		combo = 0
+		_break_combo()
 		cust_clean = false
 		SoundManager.play_beep(0)
 		fx.float_text(c + Vector2(0, -34), "삑", Color(0.8, 0.95, 1), 14)
@@ -964,7 +994,7 @@ func _process(delta: float) -> void:
 			_set_mood("angry")
 		if patience <= 0.0:
 			_customer_done(false)
-		audio.intensity = clampf((1.0 - r) * 0.8 + float(mini(night, 7)) * 0.06, 0.0, 1.0)
+		audio.intensity = clampf((1.0 - r) * 0.8 + float(mini(night, 7)) * 0.06 + (0.35 if fever else 0.0), 0.0, 1.0)
 	if state == "serving":
 		if scanner.aiming:
 			scanner.ready_color = _judge(scanner.aim)[0] >= 1
@@ -977,10 +1007,49 @@ func _process(delta: float) -> void:
 			if (night == 5 or night == 6) and not flickered and clock >= 284.0:
 				flickered = true
 				_flicker()
+	var glow_to := (0.6 + 0.25 * sin(Time.get_ticks_msec() * 0.008)) if fever and state == "serving" else 0.0
+	fever_glow.modulate.a = move_toward(fever_glow.modulate.a, glow_to, delta * 3.0)
 	if absf(tips_shown - tips) > 0.5:
 		tips_shown = move_toward(tips_shown, tips, maxf(60.0, absf(tips - tips_shown) * 4.0) * delta)
 		hud_tips.text = "팁 $%d" % int(tips_shown)
 	_update_hint()
+
+
+func _break_combo() -> void:
+	if fever and state == "serving":
+		fx.float_text(Vector2(180, 214), "FEVER 끝", Color(1, 0.6, 0.85), 13)
+	_set_fever(false)
+	combo = 0
+
+
+func _set_fever(on: bool) -> void:
+	if on and not fever:
+		fx.big_text("FEVER!  팁 x2", 400, Color(1, 0.45, 0.85), 30)
+		SoundManager.play_fever()
+		fx.shake(0.35)
+		if shots_dir != "":
+			get_tree().create_timer(0.12).timeout.connect(func(): _snap("05_fever"))
+	fever = on
+	if scanner:
+		scanner.fever = on
+
+
+## Decode every texture a night can show, during the loading screen, not mid-play.
+func _warm_textures() -> void:
+	for i in 8:
+		for m in ["normal", "happy", "angry"]:
+			_tex_cache.append(load("res://assets/gen/customer_%d_%s.png" % [i, m]))
+	for k in D.ITEMS:
+		_tex_cache.append(load(k["tex"]))
+	for path in ["res://assets/gen/bag_full.png", "res://assets/gen/bag_empty.png"]:
+		_tex_cache.append(load(path))
+
+
+## Leaving the tab / app mid-night pauses it, so customers don't get angry while you're away.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if state == "serving" and not get_tree().paused and not bot:
+			_toggle_pause()
 
 
 func _update_hud() -> void:

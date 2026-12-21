@@ -4,7 +4,7 @@ extends Node2D
 
 signal fired(aim: Vector2)
 
-const PIXEL_SHADER: Shader = preload("res://assets/shaders/pixel_smooth.gdshader")
+const Pixel := preload("res://scenes/pixel.gd")
 const AIM_OFFSET := Vector2(0, -150)
 const MUZZLE := 198.0
 
@@ -14,6 +14,7 @@ var aim: Vector2 = Vector2(180, 330)
 var line_half: float = 38.0
 var ready_color: bool = false     # the owner sets this: line is on a readable barcode
 var bottom: float = 640.0
+var fever: bool = false            # combo FEVER: the idle line glows neon pink
 
 var _gun: Sprite2D
 var _beam: Node2D
@@ -31,10 +32,7 @@ func _ready() -> void:
 	_gun.texture = load("res://assets/gen/scanner_gun.png")
 	_gun.offset = Vector2(0, -210)   # origin at the sleeve, muzzle at the top
 	_gun.scale = Vector2(0.5, 0.5)
-	var m := ShaderMaterial.new()
-	m.shader = PIXEL_SHADER
-	_gun.material = m
-	_gun.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	Pixel.setup(_gun)
 	add_child(_gun)
 
 
@@ -60,7 +58,10 @@ func _draw_beam() -> void:
 	var col := _flash_color
 	var a := _flash
 	if aiming:
-		col = Color(1, 0.75, 0.2) if ready_color else Color(1, 0.15, 0.2)
+		if ready_color:
+			col = Color(1, 0.9, 0.35) if fever else Color(1, 0.75, 0.2)
+		else:
+			col = Color(1, 0.3, 0.85) if fever else Color(1, 0.15, 0.2)
 		a = 1.0
 	var l := aim + Vector2(-line_half, 0)
 	var r := aim + Vector2(line_half, 0)

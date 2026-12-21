@@ -52,6 +52,40 @@ func spark(pos: Vector2, color := Color(0.7, 1, 0.75)) -> void:
 		tw.chain().tween_callback(r.queue_free)
 
 
+## Expanding ring at a point: the "BEEP!" shockwave on a PERFECT scan.
+func ring(pos: Vector2, color: Color, radius := 48.0, dur := 0.3) -> void:
+	var n := Node2D.new()
+	n.position = pos
+	add_child(n)
+	var st := {"r": 6.0, "a": 1.0}
+	n.draw.connect(func(): n.draw_arc(Vector2.ZERO, st["r"], 0.0, TAU, 40, Color(color, st["a"]), 1.0 + 4.0 * st["a"], true))
+	var tw: Tween = n.create_tween()
+	tw.tween_method(func(v: float):
+		st["r"] = lerpf(6.0, radius, v)
+		st["a"] = 1.0 - v
+		n.queue_redraw(), 0.0, 1.0, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(n.queue_free)
+
+
+## Big centred callout (combo milestones, FEVER): punches in, hangs, fades up.
+func big_text(text: String, y: float, color: Color, fs := 30) -> void:
+	var l := label(text, Vector2(0, y), fs, color, 360, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_constant_override("outline_size", 8)
+	l.z_index = 5
+	l.pivot_offset = Vector2(180, fs * 0.6)
+	l.scale = Vector2(2.2, 2.2)
+	l.modulate.a = 0.0
+	add_child(l)
+	var tw: Tween = l.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 1.0, 0.1)
+	tw.chain().tween_interval(0.45)
+	tw.chain().tween_property(l, "position:y", y - 30.0, 0.3)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.3)
+	tw.chain().tween_callback(l.queue_free)
+
+
 func shake(amount: float) -> void:
 	if shake_enabled:
 		trauma = clampf(trauma + amount, 0.0, 1.0)
