@@ -393,16 +393,6 @@ func show_menu() -> void:
 				b.text = "NIGHT %d · ???\n이전 밤을 끝내면 열려요" % n
 				b.disabled = true
 			box.add_child(b)
-		var proto := Button.new()
-		proto.text = "새 조작 시제품 · 핸드 스캐너로 조준해서 삑!"
-		proto.custom_minimum_size = Vector2(0, 38)
-		proto.focus_mode = Control.FOCUS_NONE
-		proto.add_theme_font_size_override("font_size", 12)
-		proto.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
-		proto.pressed.connect(func():
-			SoundManager.play_ui_click()
-			get_tree().change_scene_to_file("res://scenes/aim.tscn"))
-		box.add_child(proto)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 5)
 		box.add_child(row)
