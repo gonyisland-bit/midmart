@@ -476,6 +476,15 @@ func show_settings() -> void:
 			main.save_game()
 			vib.text = "진동  " + ("켬" if SoundManager.haptics_enabled else "끔"))
 		box.add_child(vib)
+		var names := {"slide": "밀기 (시제품)", "throw": "던지기"}
+		var st := _small_button("조작  " + names[str(main.save["style"])])
+		st.custom_minimum_size = Vector2(0, 42)
+		st.pressed.connect(func():
+			main.save["style"] = "throw" if str(main.save["style"]) == "slide" else "slide"
+			main.save_game()
+			SoundManager.play_ui_click()
+			st.text = "조작  " + names[str(main.save["style"])])
+		box.add_child(st)
 		var sh := _small_button("화면 흔들림  " + ("켬" if bool(main.save["shake"]) else "끔"))
 		sh.custom_minimum_size = Vector2(0, 42)
 		sh.pressed.connect(func():

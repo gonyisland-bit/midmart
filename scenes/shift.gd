@@ -9,6 +9,7 @@ const D := preload("res://scenes/shift_data.gd")
 const Frontend := preload("res://scenes/frontend.gd")
 const ShiftAudio := preload("res://scenes/shift_audio.gd")
 const ThrownItem := preload("res://scenes/game/thrown_item.gd")
+const SlidItem := preload("res://scenes/game/slid_item.gd")
 const Scanner := preload("res://scenes/game/scanner.gd")
 const Fx := preload("res://scenes/game/fx.gd")
 const BotPlayer := preload("res://scenes/game/bot.gd")
@@ -19,6 +20,9 @@ const CUST_HOME := Vector2(180, 200)
 const QUEUE_POS := Vector2(292, 214)
 const BAG_POS := Vector2(322, 402)        # bottom centre of the bag
 const MAX_ANGRY := 3
+const SCAN_Y := 392.0        # slide mode: red line of the scanner window on the counter
+const SCAN_GOOD := 16.0      # barcode within this many px of the line = BEEP
+const SCAN_PERFECT := 6.5
 const MISS_COOLDOWN := 0.25
 const SAVE_FILE := "user://shift_save.json"
 const ENDLESS_NIGHT := 8
@@ -57,12 +61,17 @@ var airborne: Array = []
 var cooldown: float = 0.0
 var hint_done: bool = false
 var fever: bool = false
+var style: String = "slide"   # "slide" (prototype B: tap as the barcode crosses the scan line) or "throw"
+var scan_win: Node2D
+var scan_ready: bool = false
+var scan_flash: float = 0.0
+var scan_flash_col: Color = Color.GREEN
 var fever_glow: TextureRect
 var _tex_cache: Array = []   # textures decoded up front so no customer pops in with a hitch
 
 var save_path: String = SAVE_FILE
 var save := {"unlocked": 1, "stars": {}, "best": {}, "opening_seen": false, "haptics": true, "wallet": 0,
-	"upg": {}, "vol_music": 1.0, "vol_sfx": 1.0, "shake": true, "endless_best": 0}
+	"upg": {}, "vol_music": 1.0, "vol_sfx": 1.0, "shake": true, "endless_best": 0, "style": "slide"}
 
 # nodes
 var cam: Camera2D
@@ -184,6 +193,10 @@ func _build_scene() -> void:
 	bag = _sprite("res://assets/gen/bag_empty.png", BAG_POS, 0.55)
 	bag.offset = Vector2(0, -95)
 	add_child(bag)
+	scan_win = Node2D.new()   # flatbed scanner window set into the counter (slide mode)
+	scan_win.draw.connect(_draw_scan_win)
+	scan_win.visible = false
+	add_child(scan_win)
 	items_layer = Node2D.new()
 	add_child(items_layer)
 	add_child(fx)
@@ -263,7 +276,7 @@ func _build_scene() -> void:
 	pause_btn.focus_mode = Control.FOCUS_NONE
 	pause_btn.pressed.connect(_toggle_pause)
 	add_child(pause_btn)
-	hint = fx.label("", Vector2(10, 512), 13, Color(1, 0.95, 0.7), 340, HORIZONTAL_ALIGNMENT_CENTER)
+	hint = fx.label("", Vector2(10, 548), 13, Color(1, 0.95, 0.7), 340, HORIZONTAL_ALIGNMENT_CENTER)
 	hint.z_index = 45
 	add_child(hint)
 	overlay = _rect(Vector2(-60, -80), Vector2(480, 800), Color(0.03, 0.02, 0.08, 0.72))
@@ -369,7 +382,7 @@ func show_night_intro(n: int) -> void:
 	_open_panel([
 		[("NIGHT %d" % n) if n < ENDLESS_NIGHT else "보너스 모드", 13, Color(0.75, 0.8, 0.95)],
 		[c["title"], 24, Color(1, 0.82, 0.4)],
-		["사장님 쪽지\n\"" + c["note"] + "\"", 12, Color(0.92, 0.88, 0.78)],
+		["사장님 쪽지\n\"" + _note(n, c) + "\"", 12, Color(0.92, 0.88, 0.78)],
 		["%s · %s" % [count_txt, c["tag"]], 12, Color(0.7, 0.95, 0.8)],
 	], [["출근!", func(): _start_night(n)], ["근무 일지", func(): _to_menu()]])
 	if shots_dir != "":
@@ -379,6 +392,12 @@ func show_night_intro(n: int) -> void:
 		await get_tree().create_timer(0.6).timeout
 		if state == "intro_card":
 			_start_night(n)
+
+
+func _note(n: int, c: Dictionary) -> String:
+	if n == 1 and str(save["style"]) == "slide":
+		return "손님이 물건을 계산대 위로 슥 밀어 줄 거야. 바코드가 스캐너 빨간 줄을 지날 때 탭하면 삑!"
+	return str(c["note"])
 
 
 func _to_menu() -> void:
@@ -445,6 +464,8 @@ func _start_night(n: int) -> void:
 	frontend.hide_all()
 	fx.shake_enabled = bool(save["shake"])
 	scanner.line_half = 38.0 + 7.0 * upg("scanner")
+	style = str(save["style"])
+	scanner.tap_only = style == "slide"
 	_update_hud()
 	var card: Label = fx.label(("NIGHT %d" % night) if night < ENDLESS_NIGHT else "ENDLESS", Vector2(0, 240), 34, Color(1, 0.85, 0.45), 360, HORIZONTAL_ALIGNMENT_CENTER)
 	var sub: Label = fx.label(str(_cfg()["title"]), Vector2(0, 286), 16, Color(0.95, 0.95, 1), 360, HORIZONTAL_ALIGNMENT_CENTER)
@@ -755,11 +776,23 @@ func _throw_next() -> void:
 	var ghost: bool = cust_entry.get("kind") == "ghost"
 	if ghost:
 		dur *= 1.25
-	var it: Node2D = ThrownItem.new()
-	var from := customer.position + Vector2(randf_range(-30, 30), 62)
-	var to := Vector2(randf_range(105, 255), randf_range(436, 470))
-	it.setup(k, from, to, apex, dur, maxi(flips, 1), spin, ghost)
-	it.landed.connect(_on_landed)
+	var it: Node2D
+	if style == "slide":   # pushed across the counter, over the scanner window
+		it = SlidItem.new()
+		var sx := randf_range(110, 250)
+		for o in airborne:   # don't stop on top of the one already waiting
+			if is_instance_valid(o) and not o.scanned:
+				sx = 255.0 if o.position.x < 180.0 else 105.0
+		var from := Vector2(customer.position.x + randf_range(-40, 40), 300)
+		var drift := randf_range(-25, 25) + (randf_range(30, 55) * signf(spin) if spin != 0.0 else 0.0)
+		it.setup(k, from, Vector2(sx, randf_range(500, 522)), dur * 0.8, drift, ghost)
+		it.stopped.connect(_on_landed)
+	else:
+		it = ThrownItem.new()
+		var from := customer.position + Vector2(randf_range(-30, 30), 62)
+		var to := Vector2(randf_range(105, 255), randf_range(436, 470))
+		it.setup(k, from, to, apex, dur, maxi(flips, 1), spin, ghost)
+		it.landed.connect(_on_landed)
 	items_layer.add_child(it)
 	airborne.append(it)
 	SoundManager.play_whoosh()
@@ -779,7 +812,8 @@ func _on_landed(it: Node2D) -> void:
 	cust_clean = false
 	patience -= 0.8
 	SoundManager.play_flip()
-	fx.float_text(it.position + Vector2(0, -60), "툭! 떨어진 건 그냥 찍어요", Color(1, 0.75, 0.5), 12)
+	var miss_txt := "지나갔어요! 물건을 탭해서 찍어요" if style == "slide" else "툭! 떨어진 건 그냥 찍어요"
+	fx.float_text(it.position + Vector2(0, -110), miss_txt, Color(1, 0.75, 0.5), 12)
 	_update_hud()
 	var my_cust := cust_id
 	await get_tree().create_timer(0.3, false).timeout
@@ -926,12 +960,79 @@ func _on_fired(aim: Vector2) -> void:
 	_update_hud()
 
 
+## Prototype B: tap anywhere while a sliding product's barcode is on the red scan line = BEEP
+## (PERFECT dead on the line). A product that slid past and stopped: tap it to scan (no PERFECT).
+func _tap(w: Vector2) -> void:
+	if state != "serving" or cooldown > 0.0:
+		return
+	for it in airborne:   # tapping a stopped product scans it
+		if is_instance_valid(it) and not it.scanned and it.grounded and it.solid() and it.hit_test(w):
+			shots += 1
+			_scan(it, false)
+			return
+	var best: Node2D = null
+	var best_d := INF
+	var moving := false
+	for it in airborne:
+		if is_instance_valid(it) and not it.scanned and it.flying:
+			moving = true
+			var d: float = absf(it.barcode_center().y - SCAN_Y)
+			if d < best_d:
+				best = it
+				best_d = d
+	if not moving:
+		return
+	shots += 1
+	if best_d <= SCAN_GOOD and best.solid():
+		_scan(best, best_d <= SCAN_PERFECT)
+		return
+	_break_combo()
+	cust_clean = false
+	cooldown = MISS_COOLDOWN
+	patience -= 0.5
+	scan_flash = 1.0
+	scan_flash_col = Color(1, 0.15, 0.2)
+	SoundManager.play_misread()
+	var msg := "삐빅! 바코드가 줄에 오면 탭!"
+	if best_d <= SCAN_GOOD:
+		msg = "스르륵... 손에 안 잡혀요"
+	elif best.barcode_center().y < SCAN_Y:
+		msg = "삐빅! 조금 일러요"
+	else:
+		msg = "삐빅! 조금 늦었어요"
+	fx.float_text(Vector2(180, SCAN_Y - 44), msg, Color(1, 0.55, 0.5), 12)
+	_update_hud()
+
+
+func _draw_scan_win() -> void:
+	var r := Rect2(34, SCAN_Y - 13, 292, 26)
+	scan_win.draw_rect(r.grow(3), Color(0.2, 0.2, 0.24))
+	scan_win.draw_rect(r, Color(0.06, 0.08, 0.12, 0.92))
+	scan_win.draw_rect(Rect2(r.position + Vector2(4, 3), Vector2(r.size.x - 8, 4)), Color(1, 1, 1, 0.08))
+	var col := Color(1, 0.8, 0.25) if scan_ready else Color(1, 0.15, 0.2)
+	if scan_flash > 0.0:
+		col = col.lerp(scan_flash_col, scan_flash)
+	scan_win.draw_rect(Rect2(r.position.x + 6, SCAN_Y - 9, r.size.x - 12, 18), Color(col, 0.12 + 0.25 * scan_flash))
+	scan_win.draw_line(Vector2(r.position.x + 6, SCAN_Y), Vector2(r.end.x - 6, SCAN_Y), Color(col, 0.45), 6.0)
+	scan_win.draw_line(Vector2(r.position.x + 6, SCAN_Y), Vector2(r.end.x - 6, SCAN_Y), Color(1, 1, 1, 0.9).lerp(col, 0.35), 2.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if style != "slide" or state != "serving" or get_tree().paused:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_tap(get_canvas_transform().affine_inverse() * event.position)
+
+
 func _scan(it: Node2D, perfect: bool) -> void:
 	hits += 1
 	it.mark_scanned()
 	airborne.erase(it)
 	cust_sum += float(it.kind["price"])
 	var c: Vector2 = it.barcode_center()
+	scan_flash = 1.0
+	scan_flash_col = Color(0.3, 1, 0.45)
+	scanner.aim = c   # the gun swings over and the beam sweeps the barcode
 	scanner.flash(Color(0.3, 1, 0.45), true)
 	if perfect:
 		perfects += 1
@@ -942,7 +1043,7 @@ func _scan(it: Node2D, perfect: bool) -> void:
 		if combo == FEVER_COMBO:
 			_set_fever(true)
 		elif combo >= 10 and combo % 5 == 0:
-			fx.big_text("%d 연속!" % combo, 400, Color(1, 0.9, 0.4), 28)
+			fx.big_text("%d 연속!" % combo, 520, Color(1, 0.9, 0.4), 28)
 			SoundManager.play_fever()
 		SoundManager.play_perfect(combo)
 		fx.float_text(c + Vector2(0, -34), "BEEP! PERFECT" + (" x%d" % combo if combo > 1 else ""), Color(1, 0.95, 0.5), 15)
@@ -995,6 +1096,16 @@ func _process(delta: float) -> void:
 		if patience <= 0.0:
 			_customer_done(false)
 		audio.intensity = clampf((1.0 - r) * 0.8 + float(mini(night, 7)) * 0.06 + (0.35 if fever else 0.0), 0.0, 1.0)
+	scan_win.visible = style == "slide" and state in ["intro", "serving"]
+	if scan_win.visible:
+		scan_flash = maxf(0.0, scan_flash - delta * 4.0)
+		scan_ready = false
+		for it in airborne:
+			if is_instance_valid(it) and not it.scanned and it.flying:
+				var on: bool = absf(it.barcode_center().y - SCAN_Y) <= SCAN_GOOD and it.solid()
+				it.set_ready(on)
+				scan_ready = scan_ready or on
+		scan_win.queue_redraw()
 	if state == "serving":
 		if scanner.aiming:
 			scanner.ready_color = _judge(scanner.aim)[0] >= 1
@@ -1024,7 +1135,7 @@ func _break_combo() -> void:
 
 func _set_fever(on: bool) -> void:
 	if on and not fever:
-		fx.big_text("FEVER!  팁 x2", 400, Color(1, 0.45, 0.85), 30)
+		fx.big_text("FEVER!  팁 x2", 520, Color(1, 0.45, 0.85), 30)
 		SoundManager.play_fever()
 		fx.shake(0.35)
 		if shots_dir != "":
@@ -1070,6 +1181,9 @@ func _update_hint() -> void:
 		return
 	if hits >= 4:
 		hint_done = true
+	if style == "slide":
+		hint.text = "바코드가 빨간 줄 위에 올 때 화면을 탭하면 삑!"
+		return
 	hint.text = "바코드가 보일 때 손을 떼면 삑!" if scanner.aiming else "화면 아래를 누른 채 빨간 줄을 물건에 맞춰요"
 
 

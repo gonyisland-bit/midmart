@@ -9,6 +9,9 @@ var _busy: bool = false
 func _process(_delta: float) -> void:
 	if _busy or main == null or main.state != "serving":
 		return
+	if main.style == "slide":
+		_slide_step()
+		return
 	for it in main.airborne:
 		if is_instance_valid(it) and (it.flying or it.grounded) and not it.scanned:
 			_track(it)
@@ -43,4 +46,29 @@ func _track(it: Node2D) -> void:
 		await get_tree().process_frame
 	if sc.aiming:
 		sc.cancel()
+	_busy = false
+
+
+## Slide mode: tap when a barcode reaches the scan line (slower bots are sloppier);
+## tap a product that slid past and stopped.
+func _slide_step() -> void:
+	var tol := 4.0 if main.bot_slow <= 1.5 else 12.0
+	for it in main.airborne:
+		if not is_instance_valid(it) or it.scanned or not it.solid():
+			continue
+		if it.grounded:
+			_tap_later(it, it.global_position + Vector2(0, -it.size.y * 0.5) * it.scale)
+			return
+		var dy: float = it.barcode_center().y - main.SCAN_Y
+		if it.flying and dy > -tol and dy < tol:
+			_tap_later(it, Vector2(180, 560))
+			return
+
+
+func _tap_later(it: Node2D, at: Vector2) -> void:
+	_busy = true
+	await get_tree().create_timer(randf_range(0.0, 0.03) * main.bot_slow).timeout
+	if is_instance_valid(it) and not it.scanned:
+		main._tap(at)
+	await get_tree().create_timer(0.2).timeout
 	_busy = false

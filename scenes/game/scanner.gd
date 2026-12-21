@@ -15,6 +15,7 @@ var line_half: float = 38.0
 var ready_color: bool = false     # the owner sets this: line is on a readable barcode
 var bottom: float = 640.0
 var fever: bool = false            # combo FEVER: the idle line glows neon pink
+var tap_only: bool = false         # slide mode: no aiming, the gun only fires its beam at scans
 
 var _gun: Sprite2D
 var _beam: Node2D
@@ -37,7 +38,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var target_x := aim.x if aiming else 180.0
+	var target_x := aim.x if aiming or (tap_only and _flash > 0.3) else 180.0
 	_gun_x = lerpf(_gun_x, target_x, 1.0 - exp(-14.0 * delta))
 	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-16.0 * delta))
 	var down := 0.0 if aiming else 46.0
@@ -45,7 +46,7 @@ func _process(delta: float) -> void:
 		down = 260.0
 	_gun.position = _gun.position.lerp(Vector2(_gun_x, bottom + 34.0 + down + _recoil), 1.0 - exp(-18.0 * delta))
 	var muzzle := _gun.position + Vector2(0, -MUZZLE)
-	var rot := clampf((aim - muzzle).angle() + PI * 0.5, -0.6, 0.6) * 0.6 if aiming else 0.0
+	var rot := clampf((aim - muzzle).angle() + PI * 0.5, -0.6, 0.6) * 0.6 if aiming or (tap_only and _flash > 0.3) else 0.0
 	_gun.rotation = lerp_angle(_gun.rotation, rot, 1.0 - exp(-12.0 * delta))
 	_flash = maxf(0.0, _flash - delta * 4.0)
 	_beam.queue_redraw()
@@ -105,6 +106,8 @@ func cancel() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if tap_only:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var w: Vector2 = get_canvas_transform().affine_inverse() * event.position
 		if event.pressed:
