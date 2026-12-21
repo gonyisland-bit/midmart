@@ -1,0 +1,13 @@
+# Godot
+.godot/
+*.translation
+# exports
+build/
+*.exe
+*.pck
+# python
+__pycache__/
+*.pyc
+# env / secrets
+.env
+*.key

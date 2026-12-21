@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midnight Mart 디자인 시안</title>
+<meta name="claude:search" content="Design concept board for a portrait pixel-art convenience store barcode scanning game. Compares the current gameplay screen with three redesign directions shown as mockups: a close-up counter camera, a scan-and-bag packing mode, and special night events like a blackout. Each card lists what changes, the core action, pros, risks and effort, ending with a recommended order.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1c1220;--card:#2a1c2f;--ink:#f6ead2;--mute:#c9b8a8;--pink:#ff5a8f;--warm:#ffc45c;--line:#46304c}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.6 "Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Do Hyeon","Malgun Gothic",sans-serif;font-weight:400;line-height:1.1;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:14px}
+h3{font-size:22px;margin:18px 0 6px;color:var(--warm)}
+p{margin:0 0 10px;max-width:68ch}
+img{max-width:100%;display:block;border-radius:14px}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.hero .lead{font-size:18px;color:var(--mute)}
+.hero .verdict{margin-top:18px;padding:16px 18px;background:var(--pink);color:#1c1220;border-radius:14px;font-size:17px}
+.hero .verdict b{font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:22px;display:block;margin-bottom:4px}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.strip figure{margin:0}
+.strip figcaption{font-family:"Do Hyeon",sans-serif;font-size:18px;margin-top:6px;text-align:center}
+.strip .cur figcaption{color:var(--mute)}
+.probs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.prob{background:var(--card);border-radius:14px;padding:18px}
+.prob .n{font-family:"Do Hyeon",sans-serif;font-size:40px;color:var(--pink);line-height:1}
+.prob h3{color:var(--ink);margin-top:6px}
+.prob p{color:var(--mute);font-size:15px}
+.concept{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(18px,4vw,44px);padding-block:30px;border-top:2px solid var(--line)}
+.concept:first-of-type{border-top:0}
+.tag{display:inline-block;background:var(--warm);color:#1c1220;font-family:"Do Hyeon",sans-serif;font-size:17px;padding:2px 10px;border-radius:8px;margin-bottom:10px}
+.tag.pink{background:var(--pink)}
+.concept .one{font-size:19px;margin:10px 0 6px}
+ul{margin:0 0 6px;padding-left:20px}
+li{margin:3px 0}
+.meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.meter span{font-size:14px;color:var(--mute)}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--warm)}
+.bar.risk i{background:var(--pink)}
+.road{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.step{background:var(--card);border-radius:14px;padding:18px}
+.step .n{font-family:"Do Hyeon",sans-serif;color:var(--warm);font-size:20px}
+.step p{color:var(--mute);font-size:15px}
+.more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px}
+.more p{margin:0;font-size:15px;color:var(--mute)}
+.more b{color:var(--ink)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+@media(max-width:760px){.hero,.concept{grid-template-columns:minmax(0,1fr)}.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.probs,.road,.meters,.more{grid-template-columns:minmax(0,1fr)}.concept img{max-width:360px}}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="wrap hero">
+  <div>
+    <h1>Midnight Mart<br>디자인 시안 3가지</h1>
+    <p class="lead">지금 게임이 아쉬운 이유를 세 가지로 짚고, 각각을 해결하는 방향을 화면 시안으로 만들었어요. 시안 그림은 Gemini로 만든 콘셉트 이미지라 실제 게임과 세부는 달라질 수 있어요.</p>
+    <div class="verdict"><b>추천: A를 기본으로, C를 이벤트로</b>화면을 가까이 당기는 A가 손맛과 첫인상을 가장 크게 바꾸고, 정전·유령 같은 C의 이벤트가 매 판을 다르게 만들어요. B(봉투 담기)는 재미있지만 조작이 두 배가 되니 나중에 별도 모드로 시험하는 걸 권해요.</div>
+  </div>
+  <div class="strip">
+    <figure class="cur"><img src="current.webp" alt="현재 게임 화면: 위쪽 절반은 매장 배경, 아래쪽에 작은 대각선 벨트와 스캔 구역"><figcaption>지금</figcaption></figure>
+    <figure><img src="A_closeup.webp" alt="시안 A: 가로 벨트와 큰 상품, 손님이 카운터 너머로 상품을 건넴"><figcaption>A 클로즈업</figcaption></figure>
+    <figure><img src="B_bagging.webp" alt="시안 B: 위는 스캔, 아래는 봉투에 상품을 끌어다 담는 퍼즐과 전자레인지"><figcaption>B 봉투 담기</figcaption></figure>
+    <figure><img src="C_events.webp" alt="시안 C: 정전 속 손전등 불빛으로 벨트를 비추고 유령 손님과 좀도둑이 등장"><figcaption>C 밤의 사건</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="band" style="background:#241829"><div class="wrap">
+  <h2>지금 아쉬운 세 가지</h2>
+  <div class="probs">
+    <div class="prob"><div class="n">1</div><h3>화면이 비어 보여요</h3><p>위쪽 절반은 배경이고, 실제로 치는 곳은 아래 가운데 작은 스캔 구역뿐이에요. 벨트에 상품이 한두 개만 보여서 바쁘다는 느낌이 약해요.</p></div>
+    <div class="prob"><div class="n">2</div><h3>할 일이 "탭" 하나예요</h3><p>들어오면 찍는다가 전부라서, 고르거나 판단할 순간이 적어요. 바코드 위치 조준이 있지만 상품이 작아서 차이가 잘 안 느껴져요.</p></div>
+    <div class="prob"><div class="n">3</div><h3>손님이 배경이에요</h3><p>손님이 작고 멀어서 표정·말풍선이 눈에 안 들어와요. 기억에 남는 손님이나 사건이 없어 판마다 비슷해요.</p></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>세 가지 방향</h2>
+
+  <article class="concept">
+    <img src="A_closeup.webp" alt="시안 A 클로즈업 계산대 화면">
+    <div>
+      <span class="tag">A · 클로즈업 계산대</span>
+      <p class="one">카메라를 계산대 앞으로 당겨서 상품·손님·손을 크게 보여줘요.</p>
+      <h3>바뀌는 것</h3>
+      <ul>
+        <li>벨트를 화면 가운데 <b>가로로</b> 크게 놓고, 상품을 지금의 약 2배 크기로</li>
+        <li>스캔 창을 벨트 안에 박아 넣어 "여기서 찍는다"가 한눈에 보이게</li>
+        <li>손님은 상반신으로 크게, 말풍선·표정 반응이 바로 보이게</li>
+        <li>매장은 뒤쪽에 흐리게 깔아 분위기만</li>
+        <li>바코드가 커지니 위치 조준(PERFECT/GOOD)이 진짜 손맛이 됨</li>
+      </ul>
+      <h3>좋은 점 / 걱정</h3>
+      <p>지금 규칙을 그대로 쓰면서 체감이 가장 크게 바뀌어요. 다만 배경·벨트를 새로 그리고 화면 배치를 다시 짜야 해요.</p>
+      <div class="meters">
+        <div class="meter"><span>재미 상승</span><div class="bar"><i style="width:75%"></i></div></div>
+        <div class="meter"><span>작업량</span><div class="bar"><i style="width:55%"></i></div></div>
+        <div class="meter"><span>위험도</span><div class="bar risk"><i style="width:20%"></i></div></div>
+      </div>
+    </div>
+  </article>
+
+  <article class="concept">
+    <img src="B_bagging.webp" alt="시안 B 스캔 후 봉투 담기 화면">
+    <div>
+      <span class="tag">B · 찍고 담기</span>
+      <p class="one">찍은 상품을 봉투에 끌어다 담는 두 번째 동작을 더해요.</p>
+      <h3>바뀌는 것</h3>
+      <ul>
+        <li>위: 지금처럼 스캔 / 아래: 봉투 칸에 상품을 끌어다 넣는 미니 퍼즐</li>
+        <li>손님 요청 말풍선: "데워주세요"(전자레인지 타이머), "봉투 따로", "젓가락이요"</li>
+        <li>깔끔하게 담으면 "TIDY★" 보너스, 무거운 걸 위에 올리면 감점</li>
+      </ul>
+      <h3>좋은 점 / 걱정</h3>
+      <p>판단할 거리가 확 늘고 편의점 알바다운 맛이 살아요. 대신 한 화면에서 두 가지를 동시에 해야 해서 폰에서는 바쁘고 어려울 수 있어요. Day 후반 해금이나 별도 모드가 안전해요.</p>
+      <div class="meters">
+        <div class="meter"><span>재미 상승</span><div class="bar"><i style="width:80%"></i></div></div>
+        <div class="meter"><span>작업량</span><div class="bar"><i style="width:85%"></i></div></div>
+        <div class="meter"><span>위험도</span><div class="bar risk"><i style="width:65%"></i></div></div>
+      </div>
+    </div>
+  </article>
+
+  <article class="concept">
+    <img src="C_events.webp" alt="시안 C 정전 이벤트 화면">
+    <div>
+      <span class="tag pink">C · 밤의 사건</span>
+      <p class="one">근무 중 랜덤 사건이 터져서 매 판 기억에 남는 순간을 만들어요.</p>
+      <h3>사건 예시</h3>
+      <ul>
+        <li><b>정전</b>: 화면이 어두워지고 손전등 불빛 안의 상품만 보임 (탭한 곳을 비춤)</li>
+        <li><b>4:44 유령 손님</b>: 찍을 때마다 상품이 투명해졌다 보였다 함</li>
+        <li><b>좀도둑</b>: 진열대 뒤 "!"를 탭해서 잡으면 보너스</li>
+        <li><b>고양이 대소동</b>: 새끼 고양이 여러 마리가 벨트에 올라옴</li>
+        <li><b>단골 손님</b>: Day마다 다시 오는 손님이 짧은 이야기를 남김</li>
+      </ul>
+      <h3>좋은 점 / 걱정</h3>
+      <p>지금 구조에 하나씩 끼워 넣을 수 있어 부담이 적고, 영상·SNS로 보여주기 좋아요. 사건이 너무 잦으면 산만하니 한 판에 1~2번이 적당해요.</p>
+      <div class="meters">
+        <div class="meter"><span>재미 상승</span><div class="bar"><i style="width:65%"></i></div></div>
+        <div class="meter"><span>작업량</span><div class="bar"><i style="width:40%"></i></div></div>
+        <div class="meter"><span>위험도</span><div class="bar risk"><i style="width:15%"></i></div></div>
+      </div>
+    </div>
+  </article>
+</div></section>
+
+<section class="band" style="background:#241829"><div class="wrap">
+  <h2>추천 순서</h2>
+  <div class="road">
+    <div class="step"><div class="n">먼저 · A 화면 재구성</div><p>가로 벨트, 큰 상품, 큰 손님. 지금 규칙 그대로 손맛과 첫인상을 바꿔요. 배경·벨트는 Gemini로 새로 그려요.</p></div>
+    <div class="step"><div class="n">다음 · C 이벤트 2~3종</div><p>정전과 좀도둑부터. Day 4 이후 근무마다 한 번씩 랜덤으로 터지게 해요.</p></div>
+    <div class="step"><div class="n">시험 · B 봉투 모드</div><p>본편이 아니라 "주말 근무" 같은 별도 모드로 먼저 만들어 보고 반응을 봐요.</p></div>
+  </div>
+  <h3>함께 넣으면 좋은 작은 것들</h3>
+  <div class="more">
+    <p><b>리듬:</b> 배경음악 박자에 맞춰 상품이 들어오고, 박자에 맞춰 찍으면 추가 점수</p>
+    <p><b>팁 항아리:</b> 완벽 계산 손님이 동전을 던져 넣어 항아리가 차오름</p>
+    <p><b>영수증 연출:</b> 손님이 떠날 때 영수증이 "드르륵" 출력되며 점수 집계</p>
+    <p><b>가게 꾸미기:</b> 코인으로 간판·조명·고양이 방석을 바꾸는 메타 성장</p>
+  </div>
+  <p class="note">시안 그림은 Gemini(gemini-3-pro-image)로 만든 콘셉트 이미지예요.</p>
+</div></section>
+
+</body>
+</html>
