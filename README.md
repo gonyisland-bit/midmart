@@ -38,8 +38,9 @@
 ```
 python3 -m pip install fonttools brotli pillow
 python3 tools/build_web.py
-cd build/web && npx vercel --prod
+git add -A && git commit -m "웹 빌드" && git push
 ```
+- 배포: `tools/build_web.py`가 빌드 결과(index.html, index.wasm, index.pck 등과 vercel.json)를 저장소 루트에 복사해요. main에 푸시하면 GitHub와 연결된 Vercel이 바로 다시 배포해요(Vercel CLI 필요 없음).
 - 처음 받는 용량 약 9MB(엔진 6.9MB + 게임 데이터 1.7MB). 두 번째부터는 서비스 워커 캐시로 바로 시작.
 - `index.wasm`·`index.pck`는 미리 brotli로 압축하고 `vercel.json`에서 `Content-Encoding: br`로 보냅니다.
   그래서 `build/web`을 단순 정적 서버(python http.server 등)로 열면 실행되지 않아요. Vercel에서 확인하세요.

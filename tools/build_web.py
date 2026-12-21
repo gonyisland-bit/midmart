@@ -1,10 +1,12 @@
-"""One-command web build, ready to upload to Vercel (or any static host).
+"""One-command web build. The game is served straight from the repo root on GitHub main:
+Vercel (linked to the GitHub repo) redeploys on every push, no Vercel CLI needed.
 
-    python3 tools/build_web.py            # -> build/web/
-    cd build/web && npx vercel --prod     # deploy
+    python3 tools/build_web.py     # builds in build/web/, then copies the files to the repo root
+    git add -A && git commit -m "..." && git push
 
 Steps: subset the font (if fonttools is installed), export the Godot "Web" preset,
-inline the loading backdrop into index.html, write vercel.json, print download sizes.
+inline the loading backdrop into index.html, pre-compress, write vercel.json, print sizes,
+publish to the repo root (index.html, index.js, index.wasm, index.pck, icons, vercel.json).
 """
 import base64
 import gzip
@@ -26,10 +28,7 @@ except ImportError:
     print("fonttools not installed: keeping the current assets/fonts subset")
 
 if OUT.exists():
-    keep = OUT / ".vercel"   # keep the Vercel project link between builds
-    for p in OUT.iterdir():
-        if p != keep:
-            shutil.rmtree(p) if p.is_dir() else p.unlink()
+    shutil.rmtree(OUT)
 OUT.mkdir(parents=True, exist_ok=True)
 subprocess.run([GODOT, "--headless", "--path", str(ROOT), "--import"], check=True, capture_output=True)
 r = subprocess.run([GODOT, "--headless", "--path", str(ROOT), "--export-release", "Web", str(OUT / "index.html")],
@@ -86,3 +85,12 @@ for f in sorted(OUT.iterdir()):
         total_gz += gz
         print(f"{f.name:34s} {raw / 1e6:7.2f} MB   sent {gz / 1e6:6.2f} MB")
 print(f"{'total':34s} {total_raw / 1e6:7.2f} MB   sent {total_gz / 1e6:6.2f} MB")
+
+# Publish: replace the previous build files at the repo root with this build.
+for old in ROOT.glob("index.*"):
+    if not old.name.endswith(".import"):
+        old.unlink()
+for f in OUT.iterdir():
+    if f.is_file():
+        shutil.copy2(f, ROOT / f.name)
+print("published to repo root: commit and push to deploy")
