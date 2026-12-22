@@ -11,7 +11,8 @@ const LEAN := -0.62
 var world: Node3D
 var kind: Dictionary        # entry of ITEMS; empty for a phone
 var bad: bool = false       # not for sale
-var pair: int = -1          # 1+1 deal: both halves share a number
+var twin: bool = false      # 1+1 deal: two for one, scan it twice
+var second: bool = false    # the half that is left after the first beep
 var sale: bool = false      # half-price sticker: a reason to start here
 var shy: bool = false       # shaken cola: hops away the first time the laser finds it
 var done: bool = false
@@ -35,6 +36,7 @@ var _bag_t: float = -1.0
 var _at0: Vector3
 var _size0: float
 var _code_id: int
+var _goal: Vector3
 
 static var _shadow_mesh: PlaneMesh
 static var _shadow_mat: StandardMaterial3D
@@ -74,13 +76,20 @@ func _ready() -> void:
 		_code.material_override = Kit.material()
 		_code.position.z = f[0] + 0.025
 		_model.add_child(_code)
-	if pair >= 0 or sale:
+	if twin:
+		var other := MeshInstance3D.new()
+		other.mesh = _model.mesh
+		other.material_override = Kit.material()
+		other.position = Vector3(0.62, 0.06, -0.22)
+		other.rotation.z = -0.14
+		_model.add_child(other)
+	if twin or second or sale:
 		var tag := Label3D.new()
-		tag.text = "1+1" if pair >= 0 else "반값"
+		tag.text = "반값" if sale else ("1+1" if twin else "+1")
 		tag.font_size = 72
 		tag.outline_size = 34
-		tag.modulate = Color(0.16, 0.07, 0.2) if pair >= 0 else Color.WHITE
-		tag.outline_modulate = Color(1, 0.85, 0.25) if pair >= 0 else Color(0.95, 0.15, 0.3)
+		tag.modulate = Color.WHITE if sale else Color(0.16, 0.07, 0.2)
+		tag.outline_modulate = Color(0.95, 0.15, 0.3) if sale else Color(1, 0.85, 0.25)
 		tag.pixel_size = 0.0045
 		tag.position = Vector3(0.38, 0.66, 0.35)
 		tag.no_depth_test = true
@@ -141,6 +150,15 @@ func advance(delta: float, area: Rect2) -> void:
 	_update()
 
 
+## Pop up where it lies and come down again.
+func bounce() -> void:
+	_from = home
+	_spin = sin(_turn) * 0.2
+	hop = 0.5
+	age = 0.0
+	inside = false
+
+
 ## Jump to another spot (the customer banged on the counter).
 func leap(to: Vector2) -> void:
 	_from = position
@@ -180,13 +198,15 @@ func _update() -> void:
 		_pupils[i].position = Vector3(f[2] * (i * 2 - 1) + look.x * 0.045, f[1] - look.y * 0.045, f[0] + 0.02)
 
 
-## Beep! It jumps for joy and dives into the bag by itself.
+## Beep! It jumps for joy and lands on the tower.
 func scan() -> void:
 	done = true
 	vel = Vector2.ZERO
 	_at0 = _model.position
 	_size0 = _model.scale.z
 	_bag_t = 0.0
+	world.reserve()
+	_goal = world.tower_spot()
 	_shadow.visible = false
 	if _code:
 		_code.mesh = Goods.sticker(_code_id, true)
@@ -201,11 +221,11 @@ func _process(delta: float) -> void:
 	var up := clampf(_bag_t / 0.14, 0.0, 1.0)
 	var go := clampf((_bag_t - 0.14) / 0.3, 0.0, 1.0)
 	var top := _at0 + Vector3(0, 0.6, 0.1)
-	var goal: Vector3 = world.bag.position + Vector3(0, 0.9, 0)
+	var goal := _goal
 	_model.position = _at0.lerp(top, 1.0 - pow(1.0 - up, 2.0)) if go <= 0.0 else top.lerp(goal, go * go) + Vector3(0, 1.1 * sin(go * PI), 0)
 	_model.rotation = Vector3(LEAN * (1.0 - go), go * TAU, _model.rotation.z)
-	var s := _size0 * (1.0 + 0.2 * sin(up * PI * 0.8)) * (1.0 - 0.5 * go)
+	var s := _size0 * (1.0 + 0.2 * sin(up * PI * 0.8)) * lerpf(1.0, 0.36 / _size0, go)
 	_model.scale = Vector3.ONE * s
 	if go >= 1.0:
-		world.kick_bag()
+		world.stack(kind["id"])
 		queue_free()

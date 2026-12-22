@@ -21,13 +21,20 @@ const World := preload("res://scenes/world/world.gd")
 const Goods := preload("res://scenes/world/goods.gd")
 const Guide := preload("res://scenes/game/guide.gd")
 const Style := preload("res://scenes/style.gd")
+const Lang := preload("res://scenes/lang.gd")
 const Card := preload("res://scenes/card.gd")
 const BotPlayer := preload("res://scenes/game/bot.gd")
-const NIGHTS: Array = D.NIGHTS
-const ENDLESS_NIGHT := 8
-const DAILY_NIGHT := 9
+const ENDLESS_NIGHT := 9001   # ordinary nights count 1, 2, 3... without end
+const DAILY_NIGHT := 9002
 const DAILY_UNLOCK := 3        # nights to clear before the daily receipt opens
 const MAX_ANGRY := 3
+const TWIN_PAY := 40
+const FISH := 3               # happy customers until the cat's punch is ready
+const PUNCH_MOST := 7         # things it hits in one go
+const HEAL_EVERY := 4         # one-line customers in a row that win a heart back
+const REVIVE_COST := 300
+const PAYDAY := 1000          # for the seventh night of a week
+const REROLL := 50
 const SAVE_FILE := "user://shift_save.json"
 const SITE := "https://midmart.vercel.app"
 
@@ -36,6 +43,15 @@ var state: String = "menu"     # menu, card, serving, result
 var phase: String = ""         # while serving: enter, play, leave
 var run_id: int = 0            # guards awaits after a restart
 var schedule: Array = []
+var perk: String = ""          # tonight's special offer (D.PERKS)
+var offers: Array = []         # the three to pick from
+var hearts: int = MAX_ANGRY
+var revived: bool = false
+var last_tip: String = ""
+var fish: int = 0              # eaten by the cat since its last punch
+var punching: bool = false
+var _cfg_now: Dictionary = {}
+var _cfg_key: String = ""
 var cust_index: int = 0        # customers so far tonight, 1-based once serving
 var order: Dictionary = {}
 var patience: float = 0.0
@@ -46,7 +62,7 @@ var seen := {}                 # captions already shown tonight
 
 var strokes: int = 0
 var chain: int = 0
-var last_pair: int = -1
+var twin_t: bool = false       # a 1+1 was scanned in this stroke: its other half pays extra
 var tappy: bool = false        # flood and basket customers: lifting the finger is fine
 var goofs: float = 0.0         # mistakes with this customer; three make them bang on the counter
 var mistakes: int = 0
@@ -91,6 +107,7 @@ var shots_dir: String = ""
 func _ready() -> void:
 	randomize()
 	bot = OS.get_cmdline_user_args().has("--bot")
+	Lang.install()
 	if bot:   # the test bot never touches the player's save
 		save_path = "user://shift_save_bot_%d.json" % OS.get_process_id()
 	load_game()
@@ -148,35 +165,106 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- nights
 
+func is_story() -> bool:
+	return night <= D.NIGHTS.size()
+
+
+func is_night() -> bool:
+	return night < ENDLESS_NIGHT
+
+
+## Tonight's numbers, with the special offer worked in.
 func _cfg() -> Dictionary:
-	if night == DAILY_NIGHT:
-		return D.DAILY
-	return D.ENDLESS if night == ENDLESS_NIGHT else NIGHTS[night - 1]
+	var key := "%d %s %d" % [night, perk, int(save["fails"])]
+	if key != _cfg_key:
+		_cfg_key = key
+		_cfg_now = (D.DAILY if night == DAILY_NIGHT else (D.ENDLESS if night == ENDLESS_NIGHT else D.night(night))).duplicate()
+		if is_night():   # stuck on a night? everyone quietly waits a little longer, up to a third
+			_cfg_now["patience"] *= 1.0 + 0.11 * mini(int(save["fails"]), 3)
+		match perk:
+			"hourglass": _cfg_now["patience"] *= 1.3
+			"gold": _cfg_now["gold"] = 0.6
+			"pair": _cfg_now["pair"] = 0.9
+			"cat": _cfg_now["fish"] = maxi(1, int(_cfg_now.get("fish", FISH)) - 1)
+			"boxes": _cfg_now["items"] += Vector2i(2, 2)
+	return _cfg_now
 
 
 func _night_name() -> String:
-	return "NIGHT %d" % night if night <= NIGHTS.size() else str(_cfg()["title"])
+	return "NIGHT %d" % night if is_night() else tr(str(_cfg()["title"]))
 
 
-## Intro card: title, the boss's note, what is new tonight.
+func week_of(n: int) -> int:
+	return (n - 1) / 7
+
+
+## Intro card: title, the boss's note, what is new tonight, and three special offers to pick from.
 func show_night_intro(n: int) -> void:
 	_stop()
 	night = n
+	perk = ""
 	state = "card"
+	if n == DAILY_NIGHT:   # the same offer for everybody
+		perk = D.PERKS[absi(hash(today() + "perk")) % D.PERKS.size()]["id"]
+	_dress_shop()
+	_deal()
+	_intro_card()
+
+
+func _dress_shop() -> void:
+	world.theme(week_of(night) if is_night() else (absi(hash(today())) if night == DAILY_NIGHT else week_of(int(save["unlocked"]))))
+
+
+func _deal() -> void:
+	offers = []
+	if night >= 2 and night != DAILY_NIGHT:
+		var all := D.PERKS.duplicate()
+		all.shuffle()
+		offers = all.slice(0, 3)
+
+
+func _intro_card() -> void:
 	var c := _cfg()
-	var info := "손님 %d명 · 팁 목표 $%d" % [c["customers"], c["goals"][0]] if n <= NIGHTS.size() else ""
-	if n == ENDLESS_NIGHT:
-		info = "최고 기록 %d명" % int(save["endless_best"])
-	elif n == DAILY_NIGHT:
-		info = "%s · 오늘 최고 $%d" % [today(), daily_best()]
+	var info := ""
+	if is_night():
+		info = tr("손님 %d명 · 팁 목표 $%d") % [c["customers"], c["goals"][0]]
+	elif night == ENDLESS_NIGHT:
+		info = tr("최고 기록 %d명") % int(save["endless_best"])
+	else:
+		info = tr("%s · 오늘 최고 $%d") % [today(), daily_best()]
 	frontend.backdrop()
-	card.open([
-		[_night_name() if n <= NIGHTS.size() else "보너스", 13, Style.SOFT],
-		[c["title"], 26, Style.INK],
-		[c["tag"], 15, Color(0.88, 0.14, 0.5)],
-		["사장님: " + str(c["note"]), 13, Style.SOFT.darkened(0.25)],
-		[info, 13, Style.INK],
-	], [["출근!", func(): start_night(n)], ["근무 일지", to_menu]], str(c["icon"]))
+	var rows := [
+		[_night_name() if is_night() else tr("보너스"), 13, Style.SOFT],
+		[c["title"], 25, Style.INK],
+		[c["tag"], 15, Color(0.88, 0.14, 0.5)]]
+	if is_story() or offers.is_empty():
+		rows.append([tr("사장님: ") + tr(str(c["note"])), 13, Style.SOFT.darkened(0.25)])
+	rows.append([info, 13, Style.INK])
+	if offers.is_empty():
+		if perk != "":
+			var p: Dictionary = D.PERKS.filter(func(x): return x["id"] == perk)[0]
+			rows.append([tr("오늘의 행사: ") + tr(p["name"]) + " · " + tr(p["desc"]).replace("\n", " "), 13, Color(0.88, 0.14, 0.5)])
+		card.open(rows, [["출근!", func(): start_night(night)], ["홈으로", to_menu]], str(c["icon"]))
+		return
+	rows.append(["오늘의 행사, 하나만 골라요!", 15, Style.INK])
+	card.open(rows, [[tr("다시 뽑기 $%d") % REROLL, _reroll], ["홈으로", to_menu]], str(c["icon"]), offers, choose)
+
+
+func _reroll() -> void:
+	if int(save["wallet"]) < REROLL:
+		SoundManager.play_misread()
+		return
+	save["wallet"] = int(save["wallet"]) - REROLL
+	save_game()
+	SoundManager.play_whoosh()
+	_deal()
+	_intro_card()
+
+
+func choose(id: String) -> void:
+	perk = id
+	SoundManager.play_buy()
+	start_night(night)
 
 
 func start_night(n: int) -> void:
@@ -196,14 +284,27 @@ func start_night(n: int) -> void:
 	cust_index = 0
 	sold.clear()
 	seen.clear()
+	revived = false
+	fish = 0
+	punching = false
+	hearts = MAX_ANGRY + int(perk == "heart")
+	if perk == "rocket":
+		heat = float(_cfg()["fever"]) * 0.6
+	spill.bonus = 11.0 if perk == "magnet" else (6.0 if perk == "giant" else 0.0)
+	spill.size = 1.28 if perk == "giant" else 1.0
+	spill.floaty = perk == "moon"
+	_dress_shop()
 	stage.reset_tips()
+	_show_fish()
 	stage.show_play(true)
 	laser.style = str(save["laser"])
 	world.hold(str(save["gun"]))
+	world.cat.dress(str(save["cat"]))
 	laser.enabled = true
 	schedule = Orders.schedule(night, int(_cfg()["customers"]))
 	SoundManager.play_chime()
 	fx.big_text(_night_name(), 300, Color(1, 0.85, 0.45), 40)
+	_mood_up()
 	var my := run_id
 	await _wait(0.7)
 	if my == run_id:
@@ -231,6 +332,7 @@ func _stop() -> void:
 	world.party_to = 0.0
 	world.crowd = 0.0
 	world.customer.energy = 0.0
+	world.cat.energy = 0.0
 	card.close()
 
 
@@ -252,7 +354,7 @@ func _pause() -> void:
 			card.close()
 			get_tree().paused = false],
 		["처음부터", func(): start_night(night)],
-		["근무 일지", to_menu],
+		["홈으로", to_menu],
 	])
 
 
@@ -271,6 +373,8 @@ func _wait(sec: float) -> Signal:
 func _who_name() -> String:
 	if order["ghost"]:
 		return "???"
+	if order["king"]:
+		return "왕손님"
 	return str(order["reg"].get("name", "손님"))
 
 
@@ -286,7 +390,7 @@ func _next_customer() -> void:
 	phase = "enter"
 	strokes = 0
 	chain = 0
-	last_pair = -1
+	twin_t = false
 	cust_tip = 0.0
 	goofs = 0.0
 	mistakes = 0
@@ -300,16 +404,20 @@ func _next_customer() -> void:
 	tutorial = night == 1 and cust_index == 1
 	_update_hud()
 	look = order["reg"].get("look", order["who"].get("look", 6))
-	world.friends_on = order["crowd"]
-	await stage.customer_in(look, order["ghost"]).finished
+	world.friends_on = order["crowd"] and not order["king"]
+	await stage.customer_in(look, order["ghost"], order["king"]).finished
 	if my != run_id:
 		return
 	var who: Dictionary = order["who"]
-	var habit: String = " · " + str(order["reg"]["habit"]) if order["reg"].has("habit") else ""
+	var habit: String = " · " + tr(str(order["reg"]["habit"])) if order["reg"].has("habit") else ""
 	match str(who["kind"]):
-		"story": stage.say(_who_name() + habit, order["reg"]["story"][night][0])
-		"regular": stage.say(_who_name() + habit, order["reg"]["lines"].pick_random())
+		"story": stage.say(tr(_who_name()) + habit, order["reg"]["story"][night][0])
+		"regular": stage.say(tr(_who_name()) + habit, order["reg"]["lines"].pick_random())
 		"ghost": stage.say("???", D.GHOST_LINES[0])
+		"king":
+			stage.say("왕손님", D.KING_LINES[0])
+			SoundManager.play_fever()
+			fx.big_text("왕손님 등장!", 330, Color(1, 0.85, 0.35), 40)
 		_: stage.say("손님", D.RANDOM_ARRIVE.pick_random())
 	if order["ghost"] or (order["dark"] and night in [5, 6]):
 		SoundManager.play_ghost()
@@ -329,6 +437,9 @@ func _next_customer() -> void:
 func _pick_caption() -> String:
 	if tutorial:
 		return "바코드를 한 번에 쭉 이어 긁어요"
+	if fish >= _fish_need() and night <= 3 and not seen.has("punch"):
+		seen["punch"] = true
+		return "고양이를 톡! 한꺼번에 찍어 줘요"
 	for key in D.CAPTIONS:
 		if order[key] and not seen.has(key):
 			seen[key] = true
@@ -339,9 +450,14 @@ func _pick_caption() -> String:
 # ---------------------------------------------------------------- scanning
 
 func _on_pressed(at: Vector2) -> void:
+	if punching:
+		return
+	if phase == "play" and at.distance_to(Vector2(40, 300)) < 44.0:
+		_tap_cat()
+		return
 	if not tappy:
 		chain = 0
-	last_pair = -1
+	twin_t = false
 	spill.stroke_over()
 	if phase == "play" and spill.poke_basket(at):
 		clock_running = true   # helping out cheers them up
@@ -351,6 +467,8 @@ func _on_pressed(at: Vector2) -> void:
 
 
 func _on_swept(from: Vector2, to: Vector2) -> void:
+	if punching:
+		return
 	if phase == "play" or phase == "fever":
 		if to.distance_to(world.face_point()) < 48.0 and glare_t <= 0.0:
 			_glare(to)
@@ -363,9 +481,6 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 		if p:
 			fever.hit(p)
 		return true
-	if p == null:
-		SoundManager.play_meow()
-		return _cut(at, "야옹!", 0.1)
 	if p.bad:
 		return _cut(at, "그건 제 휴대폰인데요!", 0.16)
 	if p.shy:
@@ -397,14 +512,22 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 	var tune: Array = _cfg()["tune"]
 	SoundManager.play_note(tune[(chain - 1) % tune.size()] + (12 if chain > tune.size() and chain <= tune.size() * 2 - 3 else 0), save["voice"])
 	SoundManager.haptic(12)
-	fx.shake(0.1 + 0.04 * mini(chain, 8))
 	fx.ring(p.position, laser.color(), 34.0 + mini(chain, 8) * 6.0, 0.32)
 	fx.spark(p.position, laser.color().lightened(0.3))
-	fx.float_text(p.position + Vector2(0, -46), "삑" if chain == 1 else "삑 x%d" % chain, Color(0.75, 1, 0.85) if chain < 4 else Color(1, 0.88, 0.45), mini(16 + chain * 2, 30))
-	if p.pair >= 0 and last_pair == p.pair:
-		cust_tip += 30
-		fx.float_text(p.position + Vector2(0, -72), "1+1! +$30", Color(1, 0.83, 0.3), 19)
-	last_pair = p.pair
+	fx.beep_text(p.position + Vector2(0, -46), "삑" if chain == 1 else tr("삑 x%d") % chain, Color(0.75, 1, 0.85) if chain < 4 else Color(1, 0.88, 0.45), mini(16 + chain * 2, 30))
+	if p.twin:
+		twin_t = true
+		spill.second_half(p)
+	elif p.second and twin_t:
+		twin_t = false
+		var pay := TWIN_PAY * (2 if perk == "pair" else 1)
+		cust_tip += pay
+		fx.float_text(p.position + Vector2(0, -72), "1+1! +$%d" % pay, Color(1, 0.83, 0.3), 22)
+		SoundManager.play_coin()
+	if perk == "coins" and combo % 10 == 0:
+		cust_tip += 40
+		fx.float_text(p.position + Vector2(0, -92), tr("%d콤보! +$40") % combo, Color(1, 0.83, 0.3), 21)
+		SoundManager.play_coin()
 	_mood_up()
 	if spill.left() == 0:
 		_paid()
@@ -425,6 +548,80 @@ func _on_moved(p: Node2D) -> void:
 		stage.say(_who_name(), D.SNAP.pick_random())
 
 
+func _fish_need() -> int:
+	return int(_cfg().get("fish", FISH))
+
+
+func _show_fish() -> void:
+	stage.cat_meter(fish, _fish_need())
+
+
+## Every happy customer leaves a fish for the cat.
+func _feed_cat() -> void:
+	var my := run_id
+	if fish >= _fish_need():
+		return
+	stage.feed(func():
+		if my != run_id:
+			return
+		fish += 1
+		_show_fish()
+		if fish >= _fish_need():
+			SoundManager.play_meow()
+			SoundManager.haptic(30)
+		else:
+			SoundManager.play_pop())
+
+
+func _tap_cat() -> void:
+	if fish >= _fish_need() and spill.left() > 0:
+		_punch()
+		return
+	world.cat.squash()   # not hungry for work yet
+	world.cat.happy = 0.8
+	SoundManager.play_meow()
+	fx.float_text(Vector2(52, 226), "♥" if fish >= _fish_need() else tr("생선 %d마리 더!") % (_fish_need() - fish), Color(1, 0.65, 0.8), 15)
+
+
+## The cat dashes from thing to thing and beeps them all. It never breaks your line.
+func _punch() -> void:
+	var my := run_id
+	punching = true
+	fish = 0
+	_show_fish()
+	guide.on = false
+	stage.caption("냥펀치!")
+	SoundManager.play_meow()
+	SoundManager.haptic(40)
+	var at := Vector2(40, 338)
+	for i in PUNCH_MOST:
+		var todo: Array = spill.items.filter(func(p): return not p.bad and (p.landed() or p.second))
+		if todo.is_empty():
+			break
+		todo.sort_custom(func(a, b): return a.position.distance_to(at) < b.position.distance_to(at))
+		var p: Node2D = todo[0]
+		p.vel = Vector2.ZERO
+		at = p.position
+		world.cat.leap(world.at(at + Vector2(0, 16)), 0.13, 0.5)
+		await _wait(0.14)
+		if my != run_id:
+			return
+		if phase != "play" or not is_instance_valid(p) or not spill.items.has(p):
+			break
+		p.shy = false
+		fx.ring(at, Color(1, 0.85, 0.35), 52.0, 0.25)
+		SoundManager.play_pop()
+		_touched(p, at)
+		if phase != "play":
+			break
+	if phase == "play" and not tappy:
+		_end_stroke()
+	punching = false
+	stage.caption("")
+	world.cat.leap(world.at(world.CAT_AT), 0.34, 1.2)
+	world.cat.happy = 1.5
+
+
 func _on_added(p: Node2D) -> void:
 	SoundManager.play_whoosh()
 	if order["sneak"]:
@@ -441,6 +638,7 @@ func _mood_up() -> void:
 	stage.heat = heat / need
 	audio.heat = clampf((combo - 3) / 5.0, 0.0, 1.0) + clampf((combo - 14) / 10.0, 0.0, 1.0)
 	world.customer.energy = clampf(combo / 14.0, 0.0, 1.0)
+	world.cat.energy = world.customer.energy
 	world.crowd = clampf((heat / need - 0.55) / 0.45, 0.0, 1.0)
 
 
@@ -462,7 +660,7 @@ func _cut(at: Vector2, why: String, cost: float) -> bool:
 	laser.cut = true
 	SoundManager.play_misread()
 	SoundManager.haptic(40)
-	fx.shake(0.45)
+	fx.shake(0.4)
 	fx.float_text(at + Vector2(0, -44), why, Color(1, 0.55, 0.5), 18)
 	_end_stroke()
 	_goof(cost, 1.0)
@@ -493,7 +691,7 @@ func _rage() -> void:
 	stage.mood("angry")
 	stage.say(_who_name(), D.RAGE.pick_random())
 	fx.big_text("쾅!", 330, Color(1, 0.4, 0.35), 54)
-	fx.shake(1.0)
+	fx.shake(0.8)
 	SoundManager.play_thud()
 	SoundManager.haptic(80)
 	spill.jolt()
@@ -509,9 +707,10 @@ func _end_stroke() -> void:
 	laser.chain = 0
 	if chain == 0:
 		return
-	strokes += 1
-	var pay := chain * 8 if tappy else chain * chain * 3
-	if on_sale and strokes == 1:
+	if not punching:   # the cat's work is free
+		strokes += 1
+	var pay := chain * (16 if perk == "glove" else 8) if tappy else chain * chain * 3
+	if on_sale and strokes <= 1:
 		pay *= 2
 	cust_tip += pay
 	if chain > 1 and phase == "play":
@@ -524,36 +723,42 @@ func _paid() -> void:
 	clock_running = false
 	_end_stroke()
 	var left := clampf(patience / patience_max, 0.0, 1.0)
-	var one := strokes == 1 and mistakes == 0
+	var one := strokes <= 1 and mistakes == 0
 	var note := ""
 	if one:
 		lines += 1
 		streak += 1
 		cust_tip += 20 * mini(streak, 5)
-		note = "싹쓸이!" if tappy else "한 줄 삑!"
+		note = tr("싹쓸이!") if tappy else tr("한 줄 삑!")
+		if angry > 0 and streak % HEAL_EVERY == 0:
+			angry -= 1
+			fx.float_text(Vector2(270, 60), "♥ +1", Color(1, 0.45, 0.65), 30)
+			fx.float_text(Vector2(180, 424), "하트 회복!", Color(1, 0.6, 0.78), 22)
+			SoundManager.play_buy()
 		if streak > 1:
 			note += " x%d" % streak
 		heat += 3.0
-		fx.confetti()
+		if streak % 3 == 0:
+			fx.confetti()
 		SoundManager.play_line()
-		fx.shake(0.5)
 		if not bot:
 			fx.hit_stop(0.06)
 	else:
 		streak = 0
 		SoundManager.play_coin()
 	var quick := int(maxf(0.0, left - 0.35) * order["kinds"].size() * 12.0)
-	var total := int(round((cust_tip + quick) * float(order["reg"].get("tip", 1.0))))
+	var total := int(round((cust_tip + quick) * float(order["reg"].get("tip", 2.0 if order["king"] else 1.0)) * {"giant": 1.15, "moon": 1.4}.get(perk, 1.0)))
 	tips += total
 	served += 1
-	stage.tips = tips
 	stage.set_dark(false)
 	stage.patience(-1.0)
 	stage.caption("")
 	stage.mood("happy")
 	if note != "":
-		fx.big_text(note, 330, Color(1, 0.88, 0.42), 44 if streak < 2 else 38)
-	fx.float_text(Vector2(180, 392), "팁 +$%d%s" % [total, "  (빨라요!)" if left > 0.7 else ""], Color(1, 0.9, 0.5), 18)
+		fx.big_text(note, 478, Color(1, 0.88, 0.42), 40 if streak < 2 else 36)
+	fx.beep_clear()
+	stage.hush()
+	last_tip = "+$%d" % total + ("  " + tr("(빨라요!)") if left > 0.7 else "")
 	var night_story: int = night if order["ghost"] or order["who"]["kind"] == "story" else 0
 	match SaveFile.meet(save, 8 if order["ghost"] else look, one, night_story):
 		"new": _book_news("도감에 새 손님!")
@@ -566,8 +771,8 @@ func _paid() -> void:
 
 func _book_news(text: String) -> void:
 	save_game()
-	await get_tree().create_timer(0.55).timeout   # after the tip has been read
-	fx.float_text(Vector2(180, 430), "♥ " + text, Color(1, 0.62, 0.78), 20)
+	await get_tree().create_timer(1.6).timeout   # after the tip has been read
+	fx.float_text(Vector2(180, 480), "♥ " + tr(text), Color(1, 0.62, 0.78), 20)
 
 
 func _goodbye(happy: bool) -> void:
@@ -575,28 +780,63 @@ func _goodbye(happy: bool) -> void:
 	var who: Dictionary = order["who"]
 	var ghost: bool = order["ghost"]
 	var story: bool = happy and (ghost or who["kind"] == "story")
-	await _wait(0.5)
+	await _wait(0.12 if happy else 0.42)
 	if my != run_id:
 		return
 	if happy:
-		world.fill_bag(true)
-		world.kick_bag()
 		if heat >= float(_cfg()["fever"]) and not ghost:
 			await _party()
 			if my != run_id:
 				return
 			stage.mood("happy")
-	stage.say(_who_name(), D.GHOST_LINES[1] if ghost and happy else (order["reg"]["story"][night][1] if story else (D.LINES_HAPPY if happy else D.LINES_ANGRY).pick_random()))
+		world.gulp()
+		await _wait(world.GULP + 0.02)
+		if my != run_id:
+			return
+		stage.tips = tips   # the money comes with the gulp
+		fx.big_text(tr("꿀꺽!") + " " + last_tip, 478, Color(1, 0.88, 0.42), 27)
+		SoundManager.play_coin()
+		_feed_cat()
+	stage.say(_who_name(), D.GHOST_LINES[1] if ghost and happy else (D.KING_LINES[1] if order["king"] and happy else (order["reg"]["story"][night][1] if story else (D.LINES_HAPPY if happy else D.LINES_ANGRY).pick_random())))
 	await _wait(1.5 if story else 0.45)
 	if my != run_id:
 		return
 	await stage.customer_out(happy, ghost).finished
 	if my != run_id:
 		return
-	if angry >= MAX_ANGRY:
-		_end_night()
-	else:
+	if angry < hearts:
 		_next_customer()
+	elif not _offer_revive():
+		_end_night()
+
+
+## Out of hearts: once a night you may go on. Free once a day, then it costs tips.
+func _offer_revive() -> bool:
+	var free: bool = str(save["revive_day"]) != today()
+	if revived or bot or night == DAILY_NIGHT or (not free and int(save["wallet"]) < REVIVE_COST):
+		return false
+	state = "card"
+	SoundManager.play_miss()
+	card.open([["하트가 다 떨어졌어요", 21, Style.INK], ["하트 하나를 받고 여기서부터 이어 할 수 있어요", 14, Style.SOFT],
+		[tr("받은 팁 $%d · 손님 %d명") % [tips, served], 14, Color(0.88, 0.14, 0.5)]],
+		[[tr("이어하기 (오늘 1번 공짜)") if free else tr("이어하기 $%d") % REVIVE_COST, _revive.bind(free)], ["가게 닫기", _end_night]], "heart")
+	return true
+
+
+func _revive(free: bool) -> void:
+	revived = true
+	state = "serving"
+	if free:
+		save["revive_day"] = today()
+	else:
+		save["wallet"] = int(save["wallet"]) - REVIVE_COST
+	save_game()
+	card.close()
+	angry = hearts - 1
+	SoundManager.play_line()
+	fx.confetti()
+	_update_hud()
+	_next_customer()
 
 
 ## The gauge is full: nine seconds of madness before this customer goes home.
@@ -608,7 +848,7 @@ func _party() -> void:
 	fever.start()
 	await fever.over
 	phase = "leave"
-	fx.big_text("피버 +$%d" % fever.earned, 320, Color(1, 0.88, 0.42), 36)
+	fx.big_text(tr("피버 +$%d") % fever.earned, 500, Color(1, 0.88, 0.42), 36)
 	_mood_up()
 	await _wait(0.7)
 
@@ -630,7 +870,9 @@ func _walk_out() -> void:
 	stage.patience(-1.0)
 	stage.caption("")
 	fx.big_text("손님이 화났어요!", 340, Color(1, 0.5, 0.45), 26)
-	fx.shake(0.5)
+	fx.float_text(Vector2(270, 60), "♥ -1", Color(1, 0.4, 0.45), 28)
+	if angry == 1:
+		fx.float_text(Vector2(180, 424), tr("한 줄 삑 %d번 연속이면 하트 회복") % HEAL_EVERY, Color(1, 0.75, 0.85), 15)
 	SoundManager.play_miss()
 	_update_hud()
 	_goodbye(false)
@@ -641,7 +883,7 @@ func _process(delta: float) -> void:
 		return
 	stage.layout(frontend.top_y())
 	laser.bottom = frontend.bottom_y()
-	spill.area.end.y = clampf(laser.bottom - 112.0, 520.0, 590.0)
+	spill.area.end.y = clampf(laser.bottom - 124.0, 508.0, 590.0)
 	if not get_tree().paused:
 		world.beat = audio.beat
 	if state != "serving" or phase not in ["play", "fever"]:
@@ -661,7 +903,7 @@ func _process(delta: float) -> void:
 			world.kick_basket()
 			fx.float_text(Spill.BASKET + Vector2(0, -44), "톡톡!", Color(1, 0.9, 0.5), 22)
 	if clock_running:
-		if not stalling:
+		if not stalling and not punching:
 			patience -= delta
 		var r := clampf(patience / patience_max, 0.0, 1.0)
 		stage.patience(r)
@@ -677,20 +919,21 @@ func _process(delta: float) -> void:
 			lights.append(Vector4(laser.at.x, laser.at.y, 118, 1.0))
 		for p in spill.items:
 			lights.append(Vector4(p.position.x, p.position.y, 32, 0.36))
-		if spill.paw_on:
-			lights.append(Vector4(spill.paw.x + 20, spill.paw.y, 44, 0.6))
+		if fish >= _fish_need() or punching:
+			var c: Vector2 = world.screen(world.cat.position)
+			lights.push_front(Vector4(c.x, c.y - 34, 60, 0.8))
 		stage.light(lights)
 
 
 func _update_hud() -> void:
 	var c := _cfg()
-	var second := "손님 %d" % cust_index
+	var second := tr("손님 %d") % cust_index
 	if night != ENDLESS_NIGHT:
 		var mins := int(float(cust_index - 1) / float(c["customers"] - 1) * 360.0)
 		if order["ghost"]:
 			mins = 284
 		second = "%02d:%02d · %d/%d" % [mins / 60, mins % 60, cust_index, c["customers"]]
-	stage.set_hud(_night_name() + "\n" + second, MAX_ANGRY - angry, c["goals"])
+	stage.set_hud(_night_name() + "\n" + second, maxi(hearts - angry, 0), mini(angry, hearts), c["goals"])
 
 
 # ---------------------------------------------------------------- results
@@ -700,57 +943,75 @@ func _end_night() -> void:
 	state = "result"
 	var c := _cfg()
 	var goals: Array = c["goals"]
-	var walked := angry >= MAX_ANGRY
+	var walked := angry >= hearts
 	var stars := -1
 	var buttons := []
 	var best := ""
-	var note := str(c["after"])
+	var note := tr(str(c["after"]))
 	save["wallet"] = int(save["wallet"]) + tips
+	var share := ["자랑하기", _share]
 	if night == ENDLESS_NIGHT:
 		var old := int(save["endless_best"])
 		save["endless_best"] = maxi(old, served)
-		best = "최고 기록!" if served > old else "최고 %d명" % old
-		buttons = [["다시 도전", func(): start_night(night)], ["근무 일지", to_menu]]
+		best = tr("최고 기록!") if served > old else tr("최고 %d명") % old
+		buttons = [["다시 도전", func(): show_night_intro(night)], share, ["홈으로", to_menu]]
 	elif night == DAILY_NIGHT:
 		var old := daily_best()
 		if str(save["daily_date"]) != today():
 			save["daily_days"] = int(save["daily_days"]) + 1
 			save["daily_date"] = today()
 		save["daily_best"] = maxi(old, tips)
-		best = "%s · 출근 도장 %d개" % ["오늘 최고 기록!" if tips > old else "오늘 최고 $%d" % old, int(save["daily_days"])]
-		buttons = [["한 판 더", func(): start_night(night)], ["자랑하기", _share_daily], ["근무 일지", to_menu]]
+		best = (tr("오늘 최고 기록!") if tips > old else tr("오늘 최고 $%d") % old) + " · " + tr("출근 도장 %d개") % int(save["daily_days"])
+		buttons = [["한 판 더", func(): start_night(night)], share, ["홈으로", to_menu]]
 	else:
 		stars = 0 if walked else goals.filter(func(g): return tips >= int(g)).size()
 		var key := str(night)
 		var old := int(save["best"].get(key, 0))
 		save["best"][key] = maxi(old, tips)
 		save["stars"][key] = maxi(int(save["stars"].get(key, 0)), stars)
-		best = "최고 기록!" if tips > old else "최고 $%d" % old
+		best = tr("최고 기록!") if tips > old else tr("최고 $%d") % old
 		if stars < 3 and not walked:
-			best += " · 다음 별까지 $%d" % (int(goals[stars]) - tips)
+			best += " · " + tr("다음 별까지 $%d") % (int(goals[stars]) - tips)
+		save["fails"] = int(save["fails"]) + 1 if stars == 0 else 0
 		if stars == 0:
-			note = "손님 세 분이 그냥 가셨네. 휴대폰이랑 손님 얼굴만 조심해." if walked else "팁이 조금 모자라. 하나씩 말고 한 줄로 길게 이어야 팁이 커져."
-			buttons = [["다시 하기", func(): start_night(night)], ["근무 일지", to_menu]]
+			note = tr("하트를 다 썼네. 휴대폰이랑 손님 얼굴만 조심해. 행사를 바꿔 보는 것도 방법이야.") if walked else tr("팁이 조금 모자라. 하나씩 말고 한 줄로 길게 이어야 팁이 커져.")
+			buttons = [["다시 하기", func(): show_night_intro(night)], share, ["홈으로", to_menu]]
 		else:
 			var first := night >= int(save["unlocked"])
 			save["unlocked"] = maxi(int(save["unlocked"]), night + 1)
 			if first and night == DAILY_UNLOCK:
-				note += "\n새로 열림: 오늘의 영수증!"
-			elif first and night == NIGHTS.size():
-				note += "\n새로 열림: 끝없는 밤!"
+				note += "\n" + tr("새로 열림: 오늘의 영수증!")
+			elif first and night == D.NIGHTS.size():
+				note += "\n" + tr("새로 열림: 끝없는 밤!")
+			if first and night % 7 == 0:
+				save["wallet"] = int(save["wallet"]) + PAYDAY
+				best += "\n" + tr("월급날! 보너스 $%d") % PAYDAY
 			var next := night + 1
-			buttons = [["다음 밤으로" if next <= NIGHTS.size() else "끝없는 밤으로", func(): show_night_intro(next)], ["다시 하기", func(): start_night(night)], ["근무 일지", to_menu]]
+			var wish := _next_wish()
+			if wish != "":
+				best += "\n" + wish
+			buttons = [["다음 밤으로 ▶", func(): show_night_intro(next)], ["다시 하기", func(): show_night_intro(night)], share, ["홈으로", to_menu]]
 	save_game()
 	if walked or stars == 0:
 		SoundManager.play_miss()
 	else:
 		SoundManager.play_line()
-	var rows := sold.slice(-5)
+	var rows := sold.slice(-3)
 	frontend.backdrop()
-	card.receipt({"title": "%s · %s" % [_night_name() if night <= NIGHTS.size() else today(), c["title"]], "rows": rows, "more": sold.size() - rows.size(),
-		"stats": [["한 줄 삑", "%d / %d명" % [lines, served + angry]], ["가장 긴 줄", "%d개" % best_chain], ["삑 피버", "%d번" % fevers]],
-		"score_name": "받은 손님" if night == ENDLESS_NIGHT else "받은 팁", "score": "%d명" % served if night == ENDLESS_NIGHT else "$%d" % tips,
-		"stars": stars, "best": best, "note": "" if note == "" else "사장님: \"%s\"" % note, "code": tips * 31 + night}, buttons)
+	card.receipt({"title": "%s · %s" % [_night_name() if is_night() else today(), tr(str(c["title"]))], "rows": rows, "more": sold.size() - rows.size(),
+		"stats": [["한 줄 삑", tr("%d / %d명") % [lines, served + angry]], ["가장 긴 줄", tr("%d개") % best_chain], ["삑 피버", tr("%d번") % fevers]],
+		"score_name": "받은 손님" if night == ENDLESS_NIGHT else "받은 팁", "score": tr("%d명") % served if night == ENDLESS_NIGHT else "$%d" % tips,
+		"stars": stars, "best": best, "note": "" if note == "" else tr("사장님: ") + "\"%s\"" % note, "code": tips * 31 + night}, buttons)
+
+
+## The cheapest thing in the shop you do not have yet: something to work for.
+func _next_wish() -> String:
+	var all := D.SHOP.filter(func(u): return not save["owned"].has(u["id"]))
+	if all.is_empty():
+		return ""
+	all.sort_custom(func(a, b): return int(a["cost"]) < int(b["cost"]))
+	var gap := int(all[0]["cost"]) - int(save["wallet"])
+	return tr("상점에서 '%s' 살 수 있어요!") % tr(all[0]["name"]) if gap <= 0 else tr("%s까지 $%d") % [tr(all[0]["name"]), gap]
 
 
 func today() -> String:
@@ -761,13 +1022,27 @@ func daily_best() -> int:
 	return int(save["daily_best"]) if str(save["daily_date"]) == today() else 0
 
 
-## Phone share sheet on the web, clipboard everywhere else.
-func _share_daily() -> void:
-	var text := "미드나잇 마트 오늘의 영수증 %s\n받은 팁 $%d · 한 줄 삑 %d/%d · 가장 긴 줄 %d개\n%s" % [today(), tips, lines, served + angry, best_chain, SITE]
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval("(function(t){if(navigator.share){navigator.share({text:t}).catch(function(){})}else if(navigator.clipboard){navigator.clipboard.writeText(t).catch(function(){})}})(%s)" % JSON.stringify(text), true)
-	else:
+## The receipt as a picture into the phone's share sheet; plain text where pictures don't go.
+func _share() -> void:
+	var bars := "🟩".repeat(clampi(lines, 0, 14)) + "⬜".repeat(clampi(served + angry - lines, 0, 14))
+	var head := tr("미드나잇 마트") + " · " + (_night_name() if is_night() else tr(str(_cfg()["title"])) + " " + today())
+	var text := head + "\n" + bars + "\n" + tr("팁 $%d · 가장 긴 줄 %d · 피버 %d") % [tips, best_chain, fevers] + "\n" + SITE
+	if not OS.has_feature("web"):
 		DisplayServer.clipboard_set(text)
+		return
+	var img := get_viewport().get_texture().get_image()
+	var r: Rect2 = card.paper()
+	var xf := get_viewport().get_screen_transform() * get_canvas_transform()
+	var a := xf * r.position
+	var b := xf * r.end
+	img = img.get_region(Rect2i(Rect2(a, b - a).abs()).intersection(Rect2i(Vector2i.ZERO, img.get_size())))
+	var png := Marshalls.raw_to_base64(img.save_png_to_buffer())
+	JavaScriptBridge.eval("""(function(t,b){
+		var f=null;try{f=new File([Uint8Array.from(atob(b),function(c){return c.charCodeAt(0)})],'midnight-mart.png',{type:'image/png'})}catch(e){}
+		if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],text:t}).catch(function(){})}
+		else if(navigator.share){navigator.share({text:t}).catch(function(){})}
+		else if(navigator.clipboard){navigator.clipboard.writeText(t).catch(function(){})}
+	})(%s,%s)""" % [JSON.stringify(text), JSON.stringify(png)], true)
 
 
 # ---------------------------------------------------------------- save / settings
@@ -787,3 +1062,5 @@ func apply_settings() -> void:
 	ShiftAudio.set_volume("Ambience", float(save["vol_music"]))
 	ShiftAudio.set_volume("SFX", float(save["vol_sfx"]) * 0.8)   # headroom: beeps pile up in the fever
 	fx.shake_enabled = bool(save["shake"])
+	var lang := str(save["lang"])
+	TranslationServer.set_locale(lang if lang != "" else ("ko" if OS.get_locale_language() == "ko" else "en"))

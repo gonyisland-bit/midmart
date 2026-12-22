@@ -67,7 +67,7 @@ func _process(delta: float) -> void:
 	_kick = maxf(0.0, _kick - delta * 9.0)
 	_gun_down = lerpf(_gun_down, 0.0 if enabled else 200.0, 1.0 - exp(-12.0 * delta))
 	var tx := 180.0 + (at.x - 180.0) * (0.5 if live() else 0.0)
-	_gun = Vector2(lerpf(_gun.x, tx, 1.0 - exp(-16.0 * delta)), bottom - 40.0 + _gun_down + _kick * 9.0)
+	_gun = Vector2(lerpf(_gun.x, tx, 1.0 - exp(-16.0 * delta)), bottom - 86.0 + _gun_down + _kick * 9.0)
 	_aim = lerpf(_aim, clampf((at.x - _gun.x) / 260.0, -0.6, 0.6) if live() else 0.0, 1.0 - exp(-16.0 * delta))
 	world.gun.position = world.in_front(_gun, 4.0)
 	world.gun.rotation = Vector3(deg_to_rad(world.PITCH) - 0.25, 0, -_aim)

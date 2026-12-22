@@ -188,17 +188,46 @@ static func scanner(skin: String) -> ArrayMesh:
 	return k.mesh()
 
 
+## The carrier bag is alive. Hungry: mouth wide open. Full: tied, fat and pleased.
 static func bag(full: bool) -> ArrayMesh:
 	var k := Kit.new()
-	var p := Color(0.87, 0.63, 0.38)
-	k.box(Vector3(0, 0.45, 0), Vector3(0.85, 0.95, 0.5), 0.05, p)
-	k.box(Vector3(0, 0.92, 0), Vector3(0.75, 0.06, 0.4), 0.02, p.darkened(0.55))
+	var film := Color(0.8, 0.95, 1.0)
+	var dark := Color(0.42, 0.1, 0.24)
+	var w := 0.62 if full else 0.5
+	k.lathe([[w * 0.75, -0.02, film], [w * 1.02, 0.14, film], [w * 1.12, 0.45, film], [w * 0.95, 0.8, film], [w * 0.62, 1.0, film]], Transform3D(Basis.from_scale(Vector3(1, 1, 0.72)), Vector3.ZERO), 10)
+	for s in [-1.0, 1.0]:   # handles, like two ears
+		if full:
+			k.pipe([Vector3(0.05 * s, 0.98, 0), Vector3(0.26 * s, 1.2, 0), Vector3(0.42 * s, 1.42, 0)], [0.12, 0.15, 0.03], film.darkened(0.06))
+		else:
+			k.pipe(Kit.arc(Vector3(0.25 * s, 1.0, 0), Vector2(0.13, 0.3), 0, 180, 6), 0.055, film.darkened(0.06))
+	k.lathe([[0.2, 0.96, Color(1, 0.36, 0.6)], [0.23, 1.02, Color(1, 0.36, 0.6)], [0.19, 1.08, Color(1, 0.36, 0.6)]], Transform3D.IDENTITY, 8)
+	var z := w * 0.8
 	if full:
-		k.ball(Vector3(-0.2, 0.98, 0), Vector3(0.18, 0.2, 0.15), Color(1, 0.87, 0.36))
-		k.box(Vector3(0.18, 1.0, 0), Vector3(0.28, 0.4, 0.12), 0.05, Color(1, 0.52, 0.13), Vector3(0, 0, -0.3))
-	k.pipe(Kit.arc(Vector3(0, 0.42, 0.26), Vector2(0.16, 0.12), 200, 340), 0.035, INK)
-	for s in [-1.0, 1.0]:
-		_eye(k, Vector3(0.16 * s, 0.6, 0.26), 0.055)
+		for q in [[-0.4, 0.3, Color(1, 0.87, 0.36)], [0.38, 0.26, Color(1, 0.52, 0.2)], [0.02, 0.16, Color(0.93, 0.35, 0.4)], [-0.16, 0.72, Color(0.45, 0.65, 1)], [0.24, 0.7, Color(0.6, 0.85, 0.5)]]:   # shopping shows through the film
+			k.ball(Vector3(q[0], q[1], z * (1.0 - absf(q[0]) * 0.75) - 0.06), Vector3(0.15, 0.13, 0.07), (q[2] as Color).lerp(film, 0.45), 6)
+		k.pipe(Kit.arc(Vector3(0, 0.44, z + 0.03), Vector2(0.13, 0.11), 200, 340, 5), 0.03, INK)
+		for s in [-1.0, 1.0]:
+			k.pipe(Kit.arc(Vector3(0.21 * s, 0.53, z), Vector2(0.075, 0.07), 20, 160, 4), 0.026, INK)
+	else:
+		k.ball(Vector3(0, 0.4, z - 0.07), Vector3(0.39, 0.34, 0.11), Color(1, 0.36, 0.6), 12)
+		k.ball(Vector3(0, 0.4, z - 0.02), Vector3(0.34, 0.29, 0.1), dark, 12)
+		k.ball(Vector3(0, 0.22, z + 0.05), Vector3(0.2, 0.1, 0.06), Color(1, 0.5, 0.6), 8)
+		for s in [-1.0, 1.0]:
+			_eye(k, Vector3(0.23 * s, 0.84, z - 0.09), 0.09)
+	return k.mesh()
+
+
+## The hand that holds the scanner: your fist round the handle, uniform cuff below.
+static func glove() -> ArrayMesh:
+	var k := Kit.new()
+	var g := Color(1.0, 0.76, 0.6)
+	var cuff := Color(1, 0.36, 0.6)
+	k.box(Vector3(0.3, -0.86, -0.12), Vector3(0.86, 1.0, 0.8), 0.3, g.darkened(0.06))
+	for i in 3:
+		var y := -0.5 - i * 0.31
+		k.pipe([Vector3(0.72, y, 0.06), Vector3(0.6, y + 0.01, 0.36), Vector3(0.2, y + 0.02, 0.5), Vector3(-0.22, y + 0.03, 0.46), Vector3(-0.42, y + 0.03, 0.36)], [0.16, 0.18, 0.18, 0.17, 0.1], g if i != 1 else g.lightened(0.12), Transform3D.IDENTITY, 7)
+	k.pipe([Vector3(-0.44, -1.0, -0.05), Vector3(-0.68, -0.66, 0.1), Vector3(-0.64, -0.3, 0.2)], [0.22, 0.2, 0.12], g, Transform3D.IDENTITY, 7)
+	k.lathe([[0.56, -1.7, cuff], [0.64, -1.5, cuff], [0.6, -1.34, cuff]], Transform3D(Basis.from_scale(Vector3(1, 1, 0.8)), Vector3(0.12, 0, -0.05)), 8)
 	return k.mesh()
 
 
@@ -219,23 +248,4 @@ static func basket() -> ArrayMesh:
 	for s in [-1.0, 1.0]:
 		_eye(k, Vector3(0.24 * s, 0.38, 0.47), 0.08)
 	k.ball(Vector3(0, 0.2, 0.44), Vector3(0.08, 0.06, 0.05), INK)
-	return k.mesh()
-
-
-## Reaches in from the right: the paw is at the origin, the arm goes to +X.
-static func cat_paw() -> ArrayMesh:
-	var k := Kit.new()
-	var o := Color(1, 0.63, 0.25)
-	var arm := []
-	for i in 9:
-		arm.append(Vector3(0.1 + i * 0.5, 0.1 + 0.08 * sin(i * 0.9), 0))
-	k.pipe(arm, 0.24, o)
-	for i in 4:
-		k.pipe([Vector3(0.8 + i * 0.7, 0.12, 0), Vector3(0.95 + i * 0.7, 0.12, 0)], 0.262, Color(0.85, 0.42, 0.12))
-	k.ball(Vector3(0, 0.1, 0), Vector3(0.36, 0.32, 0.3), WHITE)
-	k.ball(Vector3(0.02, 0.05, 0.27), Vector3(0.13, 0.11, 0.05), Color(1, 0.55, 0.65))
-	for a in [-50, 0, 50]:
-		var d := Vector3(-cos(deg_to_rad(a)), sin(deg_to_rad(a)), 0)
-		k.ball(Vector3(0, 0.1, 0) + d * 0.3, Vector3(0.12, 0.12, 0.12), WHITE)
-		k.ball(Vector3(0, 0.1, 0.1) + d * 0.24, Vector3(0.05, 0.05, 0.05) , Color(1, 0.55, 0.65))
 	return k.mesh()

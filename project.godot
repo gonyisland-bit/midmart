@@ -62,3 +62,7 @@ beat={
 "type": "float",
 "value": 0.0
 }
+
+[internationalization]
+
+locale/fallback="ko"

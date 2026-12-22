@@ -37,7 +37,10 @@ static func schedule(night: int, total: int) -> Array:
 ## planned is tonight's schedule; empty on the endless and daily nights, where anyone may come.
 static func make(i: int, night: int, c: Dictionary, planned: Array, rng: RandomNumberGenerator) -> Dictionary:
 	var who: Dictionary
-	if not planned.is_empty():
+	var king: bool = c.get("king", false) and i == int(c["customers"]) - 1
+	if king:
+		who = {"kind": "king", "look": D.RANDOM_LOOKS[rng.randi_range(0, D.RANDOM_LOOKS.size() - 1)]}
+	elif not planned.is_empty():
 		who = planned[i]
 	elif rng.randf() < 0.5:
 		who = {"kind": "regular", "r": rng.randi_range(0, D.REGULARS.size() - 1)}
@@ -48,15 +51,17 @@ static func make(i: int, night: int, c: Dictionary, planned: Array, rng: RandomN
 	var n: int = rng.randi_range(c["items"].x, c["items"].y)
 	var hurry := 1.0
 	var style: String = reg.get("style", "spill")
-	if not who.has("r") and not ghost and not c["mix"].is_empty() and rng.randf() < 0.45:
+	if not who.has("r") and not ghost and not c["mix"].is_empty() and rng.randf() < float(c.get("mix_at", 0.45)):
 		style = c["mix"][rng.randi_range(0, c["mix"].size() - 1)]
+	if king:
+		style = "crowd"
 	var special: bool = style in ["flood", "basket", "crowd"]
 	var extra := 0   # not on the counter at first
 	if style == "flood":
 		n = rng.randi_range(10, 12)
 	elif style == "crowd":
-		n = 22
-		extra = 11
+		n = 34 if king else 22
+		extra = n - 11
 	elif style == "sneak":
 		extra = rng.randi_range(2, 3)
 		n += extra - 1
@@ -73,11 +78,11 @@ static func make(i: int, night: int, c: Dictionary, planned: Array, rng: RandomN
 			var want: String = likes[rng.randi_range(0, likes.size() - 1)]
 			it = D.ITEMS.filter(func(x): return x["id"] == want)[0]
 		kinds.append(it)
-	var o := {"who": who, "reg": reg, "kinds": kinds, "ghost": ghost, "seed": rng.randi(), "rolling": 0, "style": style, "extra": extra}
+	var o := {"who": who, "reg": reg, "kinds": kinds, "ghost": ghost, "seed": rng.randi(), "rolling": 0, "style": style, "extra": extra, "king": king}
 	for s in ["flood", "basket", "selfie", "sneak", "crowd"]:
 		o[s] = style == s
 	var things := 0
-	for key in ["cat", "dark", "roll", "pair", "phone"]:
+	for key in ["dark", "roll", "pair", "phone"]:
 		var chance: float = c[key]
 		var forced: bool = c["new"] == key and i == 2
 		if (key == "dark" and (ghost or (night in [5, 6] and i == int(D.GHOST_AT * (c["customers"] - 1))))) or (key == "roll" and reg.get("roll", false) and night >= 4):
@@ -97,6 +102,6 @@ static func make(i: int, night: int, c: Dictionary, planned: Array, rng: RandomN
 	if o["roll"]:
 		o["rolling"] = rng.randi_range(2, 3)
 	var each: float = {"flood": 0.42, "crowd": 0.72, "basket": 1.25}.get(style, 0.8)
-	o["patience"] = (3.0 + n * each + (0.8 if o["cola"] else 0.0) + (1.2 if o["sneak"] or o["selfie"] else 0.0) + (0.5 if o["phone"] else 0.0) + (1.5 if o["dark"] else 0.0) + (1.0 if o["cat"] else 0.0)) \
-		* float(c["patience"]) * float(reg.get("patience", 1.0)) * hurry * (1.4 if ghost else 1.0)
+	o["patience"] = (3.0 + n * each + (0.8 if o["cola"] else 0.0) + (0.8 if o["pair"] else 0.0) + (1.2 if o["sneak"] or o["selfie"] else 0.0) + (0.5 if o["phone"] else 0.0) + (1.5 if o["dark"] else 0.0)) \
+		* (1.15 if king else 1.0) * float(c["patience"]) * float(reg.get("patience", 1.0)) * hurry * (1.4 if ghost else 1.0)
 	return o

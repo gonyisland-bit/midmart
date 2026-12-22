@@ -1,6 +1,6 @@
 extends Node2D
 ## What is on the counter: places the products the way each customer does it, moves the rolling
-## ones and the cat's paw, and tells the owner what a laser stroke runs over.
+## ones, and tells the owner what a laser stroke runs over.
 
 signal added(p: Node2D)         # a customer put one more thing down
 signal moved(p: Node2D)         # ... or carried one to another place
@@ -8,9 +8,7 @@ signal moved(p: Node2D)         # ... or carried one to another place
 const Product := preload("res://scenes/game/product.gd")
 const HIT_R := 20.0
 const LEAVE_R := 29.0
-const PAW_HALF := 21.0
-const CAT_CYCLE := 3.4
-const BASKET := Vector2(76, 330)
+const BASKET := Vector2(124, 328)
 const BASKET_EVERY := 1.7
 const SELFIE_EVERY := 1.9
 const CROWD_FULL := 9           # the three keep the counter this full
@@ -18,20 +16,19 @@ const CROWD_FULL := 9           # the three keep the counter this full
 var world: Node3D
 var items: Array = []
 var area := Rect2(58, 372, 244, 200)
-var moving: bool = false        # products roll and the cat plays only while serving
-var paw := Vector2.ZERO
-var paw_on: bool = false
-var cat_on: bool = false
+var moving: bool = false        # products roll only while serving
+var floaty: bool = false        # low gravity: everything drifts slowly
+var size: float = 1.0           # everything bigger (a night's special offer)
 var reach: float = 0.0          # extra hit radius when it is about tapping fast
+var bonus: float = 0.0          # a wider laser (a night's special offer)
 var waiting: Array = []         # not on the counter yet: in the basket, up a sleeve, in a sports bag
 
 var _style: String = ""
-var _cat_t: float = 0.0
 var _next_t: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-## order: kinds (Array of ITEMS entries), style, extra, phone, rolling, cat, ghost, pair, sale
+## order: kinds (Array of ITEMS entries), style, extra, phone, rolling, ghost, pair, sale
 func spill(order: Dictionary, seed_value: int) -> void:
 	clear()
 	_rng.seed = seed_value
@@ -40,10 +37,6 @@ func spill(order: Dictionary, seed_value: int) -> void:
 	var list: Array = order["kinds"].slice(0, order["kinds"].size() - int(order["extra"]))
 	for k in order["kinds"].slice(list.size()):
 		waiting.append([k, Vector2.ZERO])
-	var pair_at := -1
-	if order["pair"] and list.size() >= 3:
-		pair_at = 0
-		list[1] = list[0]
 	if order["phone"]:
 		list.append({})
 	var spots := _shape(list.size()) if style == "shape" else (_grid(list.size()) if style == "grid" else _spots(list.size(), 60.0 if style in ["flood", "crowd"] else 84.0))
@@ -59,17 +52,20 @@ func spill(order: Dictionary, seed_value: int) -> void:
 		for i in list.size():
 			var p := _put(list[i], Vector2(180 + _rng.randf_range(-20, 20), 300), spots[i], i * (0.035 if style in ["flood", "crowd"] else 0.055))
 			p.ghost = order["ghost"]
-			p.small = 0.86 if style in ["flood", "crowd"] else 1.0
-			if pair_at >= 0 and i < 2:
-				p.pair = 0
+			p.small = (0.86 if style in ["flood", "crowd"] else 1.0) * size
+			if order["pair"] and i == 0:
+				p.twin = true
 			elif order["sale"] and i == 0:
 				p.sale = true
 			elif rolling > 0 and not p.bad:
 				rolling -= 1
 				p.vel = Vector2(50, 0).rotated(_rng.randf_range(0, TAU)) * Vector2(1, 0.7)
+			if floaty:
+				p.hop = 1.7
+				p.ghost = true
+				if p.vel == Vector2.ZERO:
+					p.vel = Vector2(15, 0).rotated(_rng.randf_range(0, TAU))
 			add_child(p)
-	cat_on = order["cat"]
-	_cat_t = 0.0
 
 
 func _put(kind: Dictionary, from: Vector2, to: Vector2, delay: float) -> Node2D:
@@ -85,7 +81,7 @@ func drop(kind: Dictionary) -> void:
 	var at := _free_spot()
 	var p := _put(kind, at + Vector2(randf_range(-30, 30), -40), at, 0.0)
 	p.hop = 1.8
-	p.small = 0.95
+	p.small = 0.95 * size
 	add_child(p)
 
 
@@ -157,7 +153,6 @@ func clear() -> void:
 			p.queue_free()
 	items.clear()
 	waiting.clear()
-	cat_on = false
 	reach = 0.0
 	if world:
 		world.basket.visible = false
@@ -169,7 +164,6 @@ func clear_leftovers() -> void:
 		p.queue_free()
 	items.clear()
 	waiting.clear()
-	cat_on = false
 	world.basket.visible = false
 
 
@@ -181,6 +175,16 @@ func left() -> int:
 func take(p: Node2D) -> void:
 	items.erase(p)
 	p.scan()
+
+
+## The other half of a 1+1: it hops and wants a beep of its own.
+func second_half(p: Node2D) -> void:
+	var q := _put(p.kind, p.position, p.home, 0.0)
+	q.second = true
+	q.small = p.small
+	q.vel = p.vel
+	add_child(q)
+	q.bounce()
 
 
 ## Nothing to scan yet because the customer is still digging in the basket.
@@ -232,9 +236,9 @@ func _customer_acts(delta: float) -> void:
 		_toss(0.9)
 
 
-func _toss(size: float) -> void:
+func _toss(small: float) -> void:
 	var p := _put(waiting.pop_front()[0], Vector2(180 + randf_range(-60, 60), 300), _free_spot(), 0.0)
-	p.small = size
+	p.small = small * size
 	add_child(p)
 	added.emit(p)
 
@@ -258,42 +262,23 @@ func _process(delta: float) -> void:
 			p.advance(delta, area)
 	if moving:
 		_customer_acts(delta)
-	paw_on = false
-	if moving and cat_on:
-		var before := fmod(_cat_t, CAT_CYCLE)
-		_cat_t += delta
-		var u := fmod(_cat_t, CAT_CYCLE)
-		if u < before or _cat_t - delta <= 0.0:
-			paw.y = _rng.randf_range(area.position.y + 20, area.end.y - 20)
-		if u > 0.6 and u < 2.8:
-			paw_on = true
-			paw.x = 400.0 - sin((u - 0.6) / 2.2 * PI) * 215.0
-	world.paw.visible = paw_on
-	if paw_on:
-		world.paw.position = world.at(paw + Vector2(20, 0), 0.35)
-		world.paw.rotation = Vector3(-0.5, 0, 0.12 * sin(_cat_t * 9.0))
-		world.paw.scale = Vector3.ONE * 0.72
 
 
-## Walk a laser stroke from a to b in small steps. touched(product or null for the paw) returns
-## false when the stroke is cut.
+## Walk a laser stroke from a to b in small steps. touched(product) returns false when the stroke is cut.
 func sweep(a: Vector2, b: Vector2, touched: Callable) -> bool:
 	var n := maxi(1, int(ceil(a.distance_to(b) / 4.0)))
 	for s in range(1, n + 1):
 		var at := a.lerp(b, float(s) / n)
-		if paw_on and at.x > paw.x + 2.0 and absf(at.y - paw.y) < PAW_HALF:
-			if not touched.call(null, at):
-				return false
 		for p in items.duplicate():
 			if not p.landed():
 				continue
 			var d: float = at.distance_to(p.position)
-			if d < HIT_R + (0.0 if p.bad else reach):
+			if d < HIT_R + (0.0 if p.bad else reach + bonus):
 				if not p.inside:
 					p.inside = true
 					if not touched.call(p, at):
 						return false
-			elif d > LEAVE_R + reach:
+			elif d > LEAVE_R + reach + bonus:
 				p.inside = false
 	return true
 

@@ -38,7 +38,7 @@ func start() -> void:
 	main.spill.moving = true
 	main.fx.flash(Color(1, 0.5, 0.9, 0.7))
 	main.fx.big_text("삑 피버!", 300, Color(1, 0.9, 0.3), 52)
-	main.fx.shake(0.6)
+	main.fx.shake(0.5)
 	SoundManager.play_fever()
 	SoundManager.haptic(60)
 
@@ -72,7 +72,6 @@ func hit(p: Node2D) -> void:
 	SoundManager.play_note(TUNE[hits % TUNE.size()], main.save["voice"])
 	SoundManager.play_pop()
 	SoundManager.haptic(14)
-	main.fx.shake(0.16)
 	main.fx.ring(p.position, main.laser.color(), 60.0, 0.3)
 	main.fx.spark(p.position, Color.from_hsv(fmod(hits * 0.13, 1.0), 0.6, 1.0))
 	main.stage.count(hits)
@@ -81,7 +80,7 @@ func hit(p: Node2D) -> void:
 		earned += 20
 		main.world.customer.style += 1
 		main.fx.confetti()
-		main.fx.big_text("%d연타! %s" % [hits, CHEERS.pick_random()], 330, Color(1, 0.88, 0.42), 30)
+		main.fx.big_text(tr("%d연타!") % hits + " " + tr(CHEERS.pick_random()), 330, Color(1, 0.88, 0.42), 30)
 		SoundManager.play_line()
 
 

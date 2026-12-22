@@ -2,7 +2,7 @@ extends Node
 ## Test player: godot --path . -- --bot [--nights=7] [--from=1] [--speed=450] [--delay=0.8]
 ##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--nopoke] [--fast=1] [--gun=banana] [--shots=DIR]
 ## Draws a nearest-first line at a finger speed (px/s). --tap pokes barcodes one by one instead,
-## --careless ignores the phone and the cat. --fast runs the clock faster. Goes on after a failure.
+## --careless ignores the phone. --nocat never uses the cat. --fast runs the clock faster. Goes on after a failure.
 
 var main: Node2D
 var speed := 450.0
@@ -12,6 +12,7 @@ var slip := 0.0             # chance to lift the finger after each item
 var _last_chain := 0
 var tap := false
 var careless := false
+var nocat := false
 var nopoke := false          # never taps the basket, just waits for it
 var last := 7
 var fast := 1.0
@@ -25,6 +26,7 @@ var _t := 0.0
 var taps := 5.5             # taps per second when tapping is the way
 var _tap_t := 0.0
 var _angry := 0
+var perk := ""               # always take this special offer
 
 
 func _poke(p: Vector2) -> void:
@@ -48,13 +50,17 @@ func _ready() -> void:
 			"--slip": slip = float(v)
 			"--fast": fast = float(v)
 			"--shots": main.shots_dir = v
+			"--perk": perk = v
+			"--lang": main.save["lang"] = v
 			"--tap": tap = true
 			"--careless": careless = true
+			"--nocat": nocat = true
 			"--nopoke": nopoke = true
 			"--gun": main.save["gun"] = v
 	Engine.time_scale = fast
 	main.save["opening_seen"] = true
-	main.save["unlocked"] = 9
+	main.save["unlocked"] = maxi(9, last)
+	main.apply_settings()
 	await get_tree().create_timer(0.8).timeout
 	if main.shots_dir != "":
 		await snap("00_title")
@@ -87,10 +93,13 @@ func _process(delta: float) -> void:
 		if _idle < 0.9:
 			return
 		_t = 0.0
-		main.start_night(main.night)
+		if main.offers.is_empty():
+			main.start_night(main.night)
+		else:
+			main.choose(perk if perk != "" else main.offers.pick_random()["id"])
 	elif main.state == "result" and _idle > 1.0:
 		if _idle - delta <= 1.0:
-			print("NIGHT %d %s tips=%d served=%d angry=%d lines=%d longest=%d fever=%d items=%d sec=%.0f" % [main.night, "WALK" if main.angry >= 3 else "done", main.tips, main.served, main.angry, main.lines, main.best_chain, main.fevers, main.sold.size(), _t])
+			print("NIGHT %d %s perk=%s tips=%d served=%d angry=%d lines=%d longest=%d fever=%d items=%d sec=%.0f" % [main.night, "WALK" if main.angry >= main.hearts else "done", main.perk, main.tips, main.served, main.angry, main.lines, main.best_chain, main.fevers, main.sold.size(), _t])
 			snap("n%d_9receipt" % main.night)
 		elif _idle > 1.6:
 			if main.night >= last:
@@ -118,8 +127,12 @@ func _play(delta: float) -> void:
 			if q.landed():
 				_poke(q.position)
 		return
+	if main.punching:
+		if main.chain >= 3:
+			snap("n%d_punch" % main.night)
+		return
 	if main.phase != "play":
-		if main.phase == "leave" and main.strokes == 1:
+		if main.phase == "leave" and main.world._gulp > 0.45:
 			snap("n%d_line" % main.night)
 		if laser.down:
 			laser.release()
@@ -148,6 +161,9 @@ func _play(delta: float) -> void:
 	if _wait > 0.0:
 		return
 	var todo: Array = main.spill.items.filter(func(p): return not p.bad and p.landed())
+	if main.fish >= main._fish_need() and not nocat and not laser.down and todo.size() >= 3:
+		_poke(Vector2(40, 300))
+		return
 	if main.tappy:
 		_tap_t -= delta
 		if main.order["flood"] and todo.size() == 6:
@@ -182,9 +198,6 @@ func _play(delta: float) -> void:
 	if not laser.down:
 		_at = p.position + Vector2(0, 32)
 		laser.press(_at)
-	var paw: Vector2 = main.spill.paw
-	if not careless and main.spill.paw_on and absf(_at.y - paw.y) < 90.0 and _at.x > paw.x - 45.0 and p.position.x > paw.x - 30.0:
-		return   # wait for the cat
 	var dir := (p.position - _at).normalized()
 	if not careless:
 		for o in main.spill.items:
@@ -196,7 +209,7 @@ func _play(delta: float) -> void:
 	laser.move(_at)
 	if main.chain == mini(2, main.order["kinds"].size() - 1) and _wait < -0.25:
 		var tag := ""
-		for k in ["dark", "cat", "roll", "pair", "phone"]:
+		for k in ["dark", "roll", "pair", "phone"]:
 			if main.order[k]:
 				tag += "_" + k
 		snap("n%d_play%s%s" % [main.night, tag, "" if main.order["style"] == "spill" else "_" + main.order["style"]])

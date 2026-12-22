@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Midnight Mart">
-<meta name="description" content="눈 달린 물건의 바코드를 한 줄로 긁는 병맛 편의점 아케이드. 게이지가 차면 삑 피버!">
+<meta name="description" content="눈 달린 물건의 바코드를 한 줄로 긁는 병맛 편의점 아케이드. 게이지가 차면 삑 피버! · Swipe every barcode in one line. A goofy night shift with a cat, a king and beep fever.">
 <title>$GODOT_PROJECT_NAME</title>
 <style>
 html, body, #canvas { margin: 0; padding: 0; border: 0; }
@@ -30,6 +30,7 @@ body { color: #fff; overflow: hidden; touch-action: none; -webkit-user-select: n
 
 .logo { position: relative; z-index: 1; width: min(76vw, 320px); animation: wob 1s ease-in-out infinite alternate; }
 .logo img { display: block; width: 100%; }
+html:lang(ko) .en, html:lang(en) .ko { display: none; }
 @keyframes wob { from { transform: rotate(-2deg) scale(.98); } to { transform: rotate(2deg) scale(1.02); } }
 
 /* barcode sticker = progress bar; a red scan line sweeps over it */
@@ -47,15 +48,16 @@ body { color: #fff; overflow: hidden; touch-action: none; -webkit-user-select: n
 #notice { display: none; position: relative; z-index: 1; margin: 0 2rem; padding: 1rem; border-radius: .6rem; background: #5b3943; border: 1px solid #9b3943; color: #eee; text-align: center; line-height: 1.4; font-size: 14px; }
 </style>
 $GODOT_HEAD_INCLUDE
+<script>if (!/^ko/i.test(navigator.language || "")) document.documentElement.lang = "en";</script>
 </head>
 <body>
 <canvas id="canvas">Your browser does not support the canvas tag.</canvas>
-<noscript>JavaScript를 켜야 게임을 할 수 있어요.</noscript>
+<noscript>JavaScript를 켜야 게임을 할 수 있어요. / Please turn on JavaScript to play.</noscript>
 
 <div id="boot">
-	<div class="logo"><img src="__LOGO__" alt="미드나잇 마트 삑!"></div>
+	<div class="logo"><img class="ko" src="__LOGO_KO__" alt="미드나잇 마트"><img class="en" src="__LOGO_EN__" alt="Midnight Mart"></div>
 	<div class="sticker"><div class="bars"><i></i><b id="bar"></b><div class="laser"></div></div><div class="digits"><span>8</span><span>8044</span><span>0444</span><span>4</span></div></div>
-	<div id="msg">출근 준비 중...</div>
+	<div id="msg"><span class="ko">출근 준비 중...</span><span class="en">Opening the store...</span></div>
 	<div id="notice"></div>
 </div>
 
@@ -104,19 +106,20 @@ const engine = new Engine(GODOT_CONFIG);
 	const boot = document.getElementById('boot');
 	const bar = document.getElementById('bar');
 	const msg = document.getElementById('msg');
+	const en = document.documentElement.lang === 'en';
 	const notice = document.getElementById('notice');
 	let shown = 0;
 
 	function fail(err) {
 		console.error(err);
-		notice.textContent = (err && err.message) ? err.message : String(err || '알 수 없는 오류가 났어요.');
+		notice.textContent = (err && err.message) ? err.message : String(err || (en ? 'Something went wrong.' : '알 수 없는 오류가 났어요.'));
 		notice.style.display = 'block';
 		msg.textContent = '';
 	}
 
 	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
 	if (missing.length !== 0) {
-		fail(new Error('이 브라우저에서는 실행할 수 없어요.\n' + missing.join('\n')));
+		fail(new Error((en ? 'This browser cannot run the game.\n' : '이 브라우저에서는 실행할 수 없어요.\n') + missing.join('\n')));
 		return;
 	}
 	// A phone opens its saved copy first. Look for a newer version before the game starts, so nobody
@@ -130,7 +133,7 @@ const engine = new Engine(GODOT_CONFIG);
 		return Promise.race([sw.getRegistration().then(function (reg) {
 			return reg && reg.update().then(function () {
 				if (reg.installing || reg.waiting || fresh) {
-					msg.textContent = '새 버전 받는 중...';
+					msg.textContent = en ? 'Getting the new version...' : '새 버전 받는 중...';
 					return 'new';
 				}
 			});
@@ -144,7 +147,7 @@ const engine = new Engine(GODOT_CONFIG);
 				if (p > shown) {
 					shown = p;
 					bar.style.width = p + '%';
-					msg.textContent = p < 100 ? '출근 준비 중... ' + p + '%' : '가게 불 켜는 중...';
+					msg.textContent = p < 100 ? (en ? 'Opening the store... ' : '출근 준비 중... ') + p + '%' : (en ? 'Lights on...' : '가게 불 켜는 중...');
 				}
 			}
 		},

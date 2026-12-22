@@ -1,5 +1,6 @@
 extends Node2D
-## Juice helpers: floating text, sparks, camera trauma shake, hit-stop.
+## Juice helpers: floating text, sparks, hit-stop. The camera only moves a hair, and only for a fist on the
+## counter, a mistake or the fever: shaking on every beep made people dizzy.
 
 var cam: Camera2D
 var world: Node3D             # shakes along
@@ -7,6 +8,7 @@ var shake_enabled: bool = true
 var trauma: float = 0.0
 var _shake_t: float = 0.0
 var _hs_id: int = 0
+var _beep: Label
 
 
 func label(text: String, pos: Vector2, fs: int, color: Color, w := 0.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -37,15 +39,27 @@ func float_text(pos: Vector2, text: String, color: Color, fs: int) -> void:
 	tw.chain().tween_callback(l.queue_free)
 
 
+## The running count of a line: one label at a time, so a long line stays readable.
+func beep_clear() -> void:
+	if is_instance_valid(_beep):
+		_beep.queue_free()
+
+
+func beep_text(pos: Vector2, text: String, color: Color, fs: int) -> void:
+	beep_clear()
+	float_text(pos, text, color, fs)
+	_beep = get_child(-1)
+
+
 func spark(pos: Vector2, color := Color(0.7, 1, 0.75)) -> void:
-	for i in 10:
+	for i in 6:
 		var r := ColorRect.new()
 		r.size = Vector2(3, 3)
 		r.color = color
 		r.position = pos
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(r)
-		var a := TAU * i / 10.0
+		var a := TAU * i / 6.0
 		var tw: Tween = r.create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(r, "position", pos + Vector2(cos(a), sin(a)) * 30.0, 0.25).set_ease(Tween.EASE_OUT)
@@ -74,7 +88,7 @@ func big_text(text: String, y: float, color: Color, fs := 30) -> void:
 	l.add_theme_constant_override("outline_size", 14)
 	l.z_index = 5
 	l.pivot_offset = Vector2(180, fs * 0.6)
-	l.scale = Vector2(2.2, 2.2)
+	l.scale = Vector2(1.35, 1.35)
 	l.modulate.a = 0.0
 	add_child(l)
 	var tw: Tween = l.create_tween()
@@ -93,8 +107,8 @@ func confetti() -> void:
 	p.position = Vector2(180, 250)
 	p.one_shot = true
 	p.explosiveness = 0.95
-	p.amount = 46
-	p.lifetime = 1.3
+	p.amount = 26
+	p.lifetime = 1.0
 	p.direction = Vector2(0, -1)
 	p.spread = 75.0
 	p.initial_velocity_min = 160.0
@@ -147,9 +161,7 @@ func _process(delta: float) -> void:
 	trauma = maxf(trauma - 1.6 * dt, 0.0)
 	var s := trauma * trauma
 	_shake_t += dt * 30.0
-	cam.offset = Vector2(7.0 * s * sin(_shake_t * 1.7), 5.0 * s * sin(_shake_t * 2.3))
-	cam.rotation = 0.02 * s * sin(_shake_t * 1.1)
+	cam.offset = Vector2(3.0 * s * sin(_shake_t * 1.7), 2.0 * s * sin(_shake_t * 2.3))
 	if trauma == 0.0:
 		cam.offset = Vector2.ZERO
-		cam.rotation = 0.0
 	world.shake(cam.offset)

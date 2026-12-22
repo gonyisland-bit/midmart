@@ -8,7 +8,8 @@ const D := preload("res://scenes/shift_data.gd")
 static func fresh() -> Dictionary:
 	return {"version": VERSION, "unlocked": 1, "stars": {}, "best": {}, "opening_seen": false, "haptics": true, "wallet": 0,
 		"vol_music": 1.0, "vol_sfx": 1.0, "shake": true, "endless_best": 0,
-		"owned": ["red", "beep", "scanner"], "laser": "red", "voice": "beep", "gun": "scanner",
+		"owned": ["red", "beep", "scanner", "cheese"], "laser": "red", "voice": "beep", "gun": "scanner", "cat": "cheese",
+		"lang": "", "revive_day": "", "fails": 0,
 		"met": {}, "book_new": false,   # customer book: look -> {n: visits, one: one-line beeps, story: [nights]}
 		"daily_date": "", "daily_best": 0, "daily_days": 0}
 
@@ -30,11 +31,12 @@ static func read(path: String, save: Dictionary) -> void:
 		d["version"] = VERSION
 	for k in d:
 		save[k] = d[k]
-	if not save["owned"].has("scanner"):
-		save["owned"].append("scanner")
+	for id in ["scanner", "cheese"]:
+		if not save["owned"].has(id):
+			save["owned"].append(id)
 	if not d.has("met"):   # nights passed before there was a book: those customers have been here
 		for n in save["stars"]:
-			if int(save["stars"][n]) > 0:
+			if int(save["stars"][n]) > 0 and D.STORY.has(int(n)):
 				for visit in D.STORY[int(n)]:
 					meet(save, D.REGULARS[visit[0]]["look"], false, int(n))
 				if int(n) == D.GHOST_NIGHT:

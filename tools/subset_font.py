@@ -17,7 +17,7 @@ SRC = ROOT / "art_src/fonts/NanumSquareNeo-Heavy.ttf"
 DST = ROOT / "assets/fonts/NanumSquareNeo-Heavy.ttf"
 
 chars = set(chr(c) for c in range(0x20, 0x7F))
-chars |= set("★☆✓♥·▶…“”‘’—–•×%$₩")
+chars |= set("★☆✓♥♡♛·▶◀…“”‘’—–•×%$₩")
 for pattern in ("scenes/**/*.gd", "autoload/**/*.gd", "web/*.html"):
     for f in ROOT.glob(pattern):
         chars |= set(f.read_text(encoding="utf-8"))

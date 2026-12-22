@@ -62,6 +62,27 @@ static func label(text: String, fs: int, color := INK) -> Label:
 	return l
 
 
+## A picture button: art on top, name, small line. art = icon id or a ready Control.
+static func tile(art: Variant, name_text: String, sub: String, col: Color, px: Vector2, pic: float) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = px
+	b.focus_mode = Control.FOCUS_NONE
+	paint(b, col)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_top = 5
+	v.offset_bottom = -9
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	v.add_child(icon(art, pic) if art is String else art)
+	v.add_child(label(name_text, 13))
+	if sub != "":
+		v.add_child(label(sub, 11, Color(INK, 0.75)))
+	return b
+
+
 static func icon(id: String, px: float) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = load("res://assets/ui/%s.png" % id)

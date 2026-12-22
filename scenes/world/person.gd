@@ -52,6 +52,7 @@ var _body: MeshInstance3D
 var _face: MeshInstance3D
 var _limbs := []              # left arm, right arm, left leg, right leg
 var _phone: MeshInstance3D    # for the selfie
+var crown: MeshInstance3D     # the king of customers
 var _mood := "soft"
 var _hand := [Vector3(-0.9, 1, 0.3), Vector3(0.9, 1, 0.3)]
 var _t := randf() * 3.0
@@ -89,6 +90,13 @@ func _init() -> void:
 	_phone.scale = Vector3.ONE * 0.5
 	_phone.rotation = Vector3(-0.2, PI - 0.5, 0)
 	_root.add_child(_phone)
+	crown = MeshInstance3D.new()
+	crown.mesh = _crown_mesh()
+	crown.material_override = Kit.material()
+	crown.position = HEAD + Vector3(0.05, 0.62, 0)
+	crown.rotation.z = -0.12
+	crown.visible = false
+	_body.add_child(crown)
 
 
 ## Black back dancer.
@@ -264,6 +272,18 @@ func _bend(i: int, a: Vector3, b: Vector3, out: Vector3, length: float) -> void:
 
 
 # ---------------------------------------------------------------- meshes
+
+static func _crown_mesh() -> ArrayMesh:
+	var k := Kit.new()
+	var gold := Color(1, 0.8, 0.2)
+	k.lathe([[0.42, 0.0, gold], [0.46, 0.05, gold], [0.44, 0.2, gold]], Transform3D(Basis.from_scale(Vector3(1, 1, 0.9)), Vector3.ZERO), 10)
+	for i in 5:
+		var a := TAU * i / 5.0 + PI * 0.5
+		var at := Vector3(cos(a) * 0.4, 0.18, sin(a) * 0.36)
+		k.lathe([[0.15, 0, gold], [0.02, 0.3, gold]], Transform3D(Basis.IDENTITY, at), 4)
+		k.ball(at + Vector3(0, 0.32, 0), Vector3.ONE * 0.06, Color(1, 0.35, 0.55), 6)
+	return k.mesh()
+
 
 ## A straight tube of six sides; the shader bends it. Sleeve, bare arm and fist, or trouser leg and shoe.
 static func _limb(cloth: Color, end: Color, leg: bool) -> ArrayMesh:

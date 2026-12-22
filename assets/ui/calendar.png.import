@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://gjxlgbsi61ru"
-path="res://.godot/imported/logo.png-d34d183e6fc605a54aaa32000f044bbc.ctex"
+uid="uid://du5mor8nvcekd"
+path="res://.godot/imported/calendar.png-585dcce82e767f5b7efa4b3852d1eca1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/logo.png"
-dest_files=["res://.godot/imported/logo.png-d34d183e6fc605a54aaa32000f044bbc.ctex"]
+source_file="res://assets/ui/calendar.png"
+dest_files=["res://.godot/imported/calendar.png-585dcce82e767f5b7efa4b3852d1eca1.ctex"]
 
 [params]
 

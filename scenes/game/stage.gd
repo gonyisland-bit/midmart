@@ -33,6 +33,9 @@ var _gauge: Node2D
 var _gauge_icon: Sprite2D
 var _combo: Label
 var _count: Label
+var _cat_ui: Node2D
+var _fish := []                 # what the cat has eaten so far, as pictures
+var _punch: PanelContainer       # "tap me"
 var _heat_shown: float = 0.0
 
 
@@ -65,6 +68,22 @@ func build(pile: Node2D, laser: Node2D) -> void:
 	_gauge.add_child(_gauge_icon)
 	_combo = fx.label("", Vector2(4, GAUGE.end.y + 4), 13, Color(1, 0.95, 0.7), 60)
 	_gauge.add_child(_combo)
+	_cat_ui = Node2D.new()
+	_cat_ui.draw.connect(_draw_ready)
+	add_child(_cat_ui)
+	for i in 3:
+		var f := Sprite2D.new()
+		f.texture = load("res://assets/ui/fish.png")
+		f.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		f.scale = Vector2.ONE * (23.0 / f.texture.get_height())
+		f.rotation = 0.9
+		_cat_ui.add_child(f)
+		_fish.append(f)
+	_punch = PanelContainer.new()
+	_punch.add_theme_stylebox_override("panel", Style.box(Style.PINK, 12, 6, 3))
+	_punch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_punch.add_child(Style.label("톡! 냥펀치", 14, Style.INK))
+	_cat_ui.add_child(_punch)
 	add_child(laser)
 	add_child(fx)
 	_build_bubble()
@@ -172,9 +191,9 @@ func layout(top: float) -> void:
 	_caption.position.y = top + 68.0
 
 
-func set_hud(left_text: String, hearts: int, goals: Array) -> void:
+func set_hud(left_text: String, hearts: int, lost: int, goals: Array) -> void:
 	_left.text = left_text
-	_hearts.text = "♥".repeat(maxi(hearts, 0))
+	_hearts.text = "♥".repeat(maxi(hearts, 0)) + "♡".repeat(lost)
 	_goals = goals
 	_goal.queue_redraw()
 
@@ -187,12 +206,15 @@ func reset_tips() -> void:
 
 # ---------------------------------------------------------------- customer
 
-func customer_in(look: int, ghost: bool) -> Tween:
+func customer_in(look: int, ghost: bool, king := false) -> Tween:
 	var c: Node3D = world.customer
 	c.dress(8 if ghost else look)
+	c.crown.visible = king
+	if king:
+		c.scale *= 1.04
 	c.pose = "idle"
 	c.visible = true
-	world.fill_bag(false)
+	world.clear_tower()
 	c.position = world.SPOT + Vector3(4.6, 0, 0)
 	var tw: Tween = create_tween()
 	tw.tween_method(_walk.bind(world.SPOT + Vector3(4.6, 0, 0), world.SPOT), 0.0, 1.0, 0.42)
@@ -206,6 +228,10 @@ func _walk(u: float, from: Vector3, to: Vector3) -> void:
 
 func customer_out(happy: bool, ghost: bool) -> Tween:
 	hush()
+	if happy:
+		world.carry()
+	else:
+		world.topple()
 	var tw: Tween = create_tween()
 	if ghost:
 		tw.tween_property(world.customer, "position:y", 6.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -215,6 +241,7 @@ func customer_out(happy: bool, ghost: bool) -> Tween:
 
 
 func customer_gone() -> void:
+	world.clear_tower()
 	world.customer.visible = false
 	hush()
 
@@ -245,6 +272,7 @@ func mood(m: String) -> void:
 ## The bubble stays until hush(): story lines need time to be read.
 func say(who: String, text: String) -> void:
 	_bubble_name.text = who
+	text = tr(text)
 	if _bubble_text.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > 316.0:
 		var cut := text.find(" ", text.length() / 2)   # two even lines, broken at a space
 		if cut > 0:
@@ -292,10 +320,49 @@ func light(lights: Array) -> void:
 	_dark.material.set_shader_parameter("count", 16)
 
 
+## Fish eaten and fish needed for the next punch.
+func cat_meter(have: int, need: int) -> void:
+	for i in _fish.size():
+		_fish[i].visible = i < need
+		_fish[i].position = Vector2(48 + i * 19, 366)
+		_fish[i].modulate = Color.WHITE if i < have else Color(0.12, 0.08, 0.26, 0.55)
+	_punch.visible = have >= need
+	world.cat.ready_up = have >= need
+
+
+## A fish flies from the customer to the cat.
+func feed(then: Callable) -> void:
+	var f := Sprite2D.new()
+	f.texture = load("res://assets/ui/fish.png")
+	f.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var s := 44.0 / f.texture.get_height()
+	fx.add_child(f)
+	var from := Vector2(150, 230)
+	var to := Vector2(44, 296)
+	var tw := f.create_tween()
+	tw.tween_method(func(u: float):
+		f.position = from.lerp(to, u) - Vector2(0, 60.0 * sin(u * PI))
+		f.rotation = u * 5.0
+		f.scale = Vector2.ONE * s * (1.0 - 0.4 * u), 0.0, 1.0, 0.36)
+	tw.tween_callback(func():
+		f.queue_free()
+		world.cat.squash()
+		world.cat.happy = 0.9
+		world.cat.awake = 5.0
+		then.call())
+
+
+func _draw_ready() -> void:
+	if _punch.visible:
+		var u := fmod(Time.get_ticks_msec() * 0.0011, 1.0)
+		_cat_ui.draw_arc(Vector2(40, 300), 34.0 + 22.0 * u, 0, TAU, 36, Color(1, 0.85, 0.35, 1.0 - u), 4.0, true)
+
+
 ## playing = the HUD and the gauge are on screen (menus hide them).
 func show_play(playing: bool) -> void:
 	hud.visible = playing
 	_gauge.visible = playing
+	_cat_ui.visible = playing
 
 
 func _process(delta: float) -> void:
@@ -314,3 +381,6 @@ func _process(delta: float) -> void:
 	_gauge_icon.scale = Vector2.ONE * 0.21 * bump
 	_gauge_icon.rotation = 0.3 * sin(world.beat * PI) if heat >= 1.0 else 0.0
 	_gauge.queue_redraw()
+	_cat_ui.queue_redraw()
+	if _punch.visible:
+		_punch.position = Vector2(6, 218 + 4.0 * sin(Time.get_ticks_msec() * 0.009))

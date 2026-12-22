@@ -39,9 +39,9 @@ if r.returncode != 0 or not (OUT / "index.pck").exists():
 
 html = OUT / "index.html"
 bg = base64.b64encode((ROOT / "web/loading_bg.webp").read_bytes()).decode()
-logo = base64.b64encode((ROOT / "web/logo.webp").read_bytes()).decode()
+ko, en = (base64.b64encode((ROOT / f"web/logo_{l}.webp").read_bytes()).decode() for l in ("ko", "en"))
 html.write_text(html.read_text(encoding="utf-8").replace("__LOADING_BG__", "data:image/webp;base64," + bg)
-                .replace("__LOGO__", "data:image/webp;base64," + logo), encoding="utf-8")
+                .replace("__LOGO_KO__", "data:image/webp;base64," + ko).replace("__LOGO_EN__", "data:image/webp;base64," + en), encoding="utf-8")
 
 # Two repairs to Godot 4.7.2's web audio driver. If a new engine version changes these lines the build
 # stops here: test the sound (docs/PROPOSAL_P8.md) before dropping them.

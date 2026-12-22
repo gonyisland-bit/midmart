@@ -10,6 +10,7 @@ var theme_ui: Theme
 var frontend: Node2D
 var _dim: ColorRect
 var _panel: PanelContainer
+var _foot := 0.0               # height of the buttons
 
 
 func _ready() -> void:
@@ -30,14 +31,32 @@ func close() -> void:
 
 
 ## lines = [[text, size, color], ...], buttons = [[text, callable], ...]
-func open(lines: Array, buttons: Array, icon := "") -> void:
+## offers = special offers to pick from as picture tiles, pick(id) starts the night with it
+func open(lines: Array, buttons: Array, icon := "", offers := [], pick := Callable()) -> void:
 	var box := _fresh(Style.box(Style.CREAM, 20, 16, 4, 4))
 	if icon != "":
-		box.add_child(Style.icon(icon, 116))
+		box.add_child(Style.icon(icon, 116 if offers.is_empty() else 78))
 	for ln in lines:
 		box.add_child(_text(ln[0], ln[1], ln[2]))
-	_buttons(box, buttons)
+	if not offers.is_empty():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 7)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_child(row)
+		for i in offers.size():
+			var o: Dictionary = offers[i]
+			var b := Style.tile(o["id"], o["name"], o["desc"], [Style.GOLD, Color(1, 0.7, 0.84), Color(0.66, 0.92, 1)][i], Vector2(98, 142), 62)
+			b.pressed.connect(func(): pick.call(o["id"]))
+			row.add_child(b)
+	_buttons(box, buttons, not offers.is_empty())
 	_show(false)
+
+
+## The receipt without its buttons, for a picture to share.
+func paper() -> Rect2:
+	var r := _panel.get_global_rect()
+	r.size.y -= _foot
+	return r
 
 
 ## The night as a paper receipt. d: title, rows [[name, price]], more, stats [[left, right]],
@@ -50,7 +69,7 @@ func receipt(d: Dictionary, buttons: Array) -> void:
 	for r in d["rows"]:
 		box.add_child(_row(r[0], "%.2f" % r[1], 12, INK, INK))
 	if int(d["more"]) > 0:
-		box.add_child(_row("외 %d개" % d["more"], "", 11, FADED, FADED))
+		box.add_child(_row(tr("외 %d개") % d["more"], "", 11, FADED, FADED))
 	box.add_child(_text("- - - - - - - - - - - - - - - - - - -", 11, FADED))
 	for r in d["stats"]:
 		box.add_child(_row(r[0], r[1], 12, INK, INK))
@@ -107,19 +126,23 @@ func _row(a: String, b: String, fs: int, ca: Color, cb: Color) -> HBoxContainer:
 	return h
 
 
-func _buttons(box: VBoxContainer, buttons: Array) -> void:
+func _buttons(box: VBoxContainer, buttons: Array, small := false) -> void:
 	var row: Container = box
+	_foot = 60.0 + (48.0 if buttons.size() > 1 else 0.0) + 10.0
+	if small:
+		row = HBoxContainer.new()
+		box.add_child(row)
 	for i in buttons.size():
-		if i == 1 and buttons.size() > 2:   # the first button is the big one, the rest share a line
+		if i == 1 and buttons.size() > 2 and not small:   # the first button is the big one, the rest share a line
 			row = HBoxContainer.new()
 			box.add_child(row)
 		var b := Button.new()
 		b.text = buttons[i][0]
-		b.custom_minimum_size = Vector2(0, 54 if i == 0 else 44)
+		b.custom_minimum_size = Vector2(0, 54 if i == 0 and not small else 44)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 19 if i == 0 else 14)
+		b.add_theme_font_size_override("font_size", 19 if i == 0 and not small else 14)
 		b.focus_mode = Control.FOCUS_NONE
-		Style.paint(b, [Style.PINK, Style.CYAN, Style.GOLD, Style.GOLD][mini(i, 3)])
+		Style.paint(b, ([Style.CREAM.darkened(0.06), Style.CYAN] if small else [Style.PINK, Style.CYAN, Style.GOLD, Style.GOLD])[mini(i, 3)])
 		var act: Callable = buttons[i][1]
 		b.pressed.connect(func():
 			SoundManager.play_ui_click()

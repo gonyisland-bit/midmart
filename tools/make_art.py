@@ -1,5 +1,5 @@
 """Cut the low-poly art (Gemini, see art_src/ai/MANIFEST.md) into game files.
-usage: python tools/make_art.py      reads art_src/ai/poly_* and toy_logo.png"""
+usage: python tools/make_art.py      reads art_src/ai/poly_* and logo_*.png"""
 from pathlib import Path
 import numpy as np
 from scipy import ndimage
@@ -11,6 +11,7 @@ SHEETS = {   # file: columns, rows, names in reading order (None = the other she
     "poly_icons.png": (4, 6, ["milk", "phone", "pair", "roll", "bulb", "paw", "ghost", "lock", "receipt", "moon", "bag", None,
                               None, "book", "console", "musicbox", "cat", "trophy", "disco", None, "scanner", None, "fish", "squirt"]),
     "poly_icons2.png": (2, 2, ["gear", "comic", "angry", "banana"]),
+    "poly_icons3.png": (4, 3, ["hourglass", "magnet", "gold", "rocket", "coins", "heart", "giant", "boxes", "calendar", None, "glove", None]),
 }
 PX, RIM = 168, 6   # icon size, white sticker rim
 
@@ -65,9 +66,13 @@ for file, (cols, rows, names) in SHEETS.items():
         if name:
             x, y = i % cols, i // cols
             sticker(sheet.crop((round(x * w), round(y * h), round((x + 1) * w), round((y + 1) * h)))).save(ROOT / f"assets/ui/{name}.png", optimize=True)
-logo = key(Image.open(SRC / "toy_logo.png"))
-logo = logo.crop(logo.getbbox())
-logo.resize((760, round(logo.height * 760 / logo.width)), Image.LANCZOS).save(ROOT / "assets/ui/logo.png", optimize=True)
+logos = {}
+for lang in ("ko", "en"):
+    im = key(Image.open(SRC / f"logo_{lang}.png"))
+    logos[lang] = im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
+    im.resize((760, round(im.height * 760 / im.width)), Image.LANCZOS).save(ROOT / f"assets/ui/logo_{lang}.png", optimize=True)
+    im.resize((420, round(im.height * 420 / im.width)), Image.LANCZOS).save(ROOT / f"web/logo_{lang}.webp", quality=82)
+logo = logos["en"]
 for i in (1, 2, 3):
     Image.open(SRC / f"poly_opening{i}.webp").convert("RGB").resize((720, 483), Image.LANCZOS).save(ROOT / f"assets/opening_{i}.png", optimize=True)
 icon = Image.open(SRC / "poly_icon.webp").convert("RGB").resize((1024, 1024), Image.LANCZOS)
@@ -77,4 +82,3 @@ splash = Image.new("RGB", (720, 1280), (37, 22, 77))
 big = logo.resize((600, round(logo.height * 600 / logo.width)), Image.LANCZOS)
 splash.paste(big, (60, 440), big)
 splash.save(ROOT / "assets/boot_splash.png", optimize=True)
-logo.resize((420, round(logo.height * 420 / logo.width)), Image.LANCZOS).save(ROOT / "web/logo.webp", quality=82)

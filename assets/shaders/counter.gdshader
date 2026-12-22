@@ -3,6 +3,7 @@ render_mode unshaded;
 // Counter top: plain violet, with moving disco dots and beat flashes during the party.
 global uniform float party;
 global uniform float beat;
+uniform vec3 top = vec3(0.4, 0.35, 0.8);
 varying vec2 p;
 
 void vertex() {
@@ -10,7 +11,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = vec3(0.4, 0.35, 0.8);
+	vec3 base = top;
 	base *= 0.86 + 0.22 * (1.0 - smoothstep(0.2, 3.4, length((p - vec2(0.0, 1.0)) * vec2(1.0, 0.8))));
 	float a = beat * 0.32;
 	vec2 q = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (p - vec2(0.0, 1.0));

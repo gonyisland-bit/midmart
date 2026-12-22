@@ -41,7 +41,7 @@ cut_*.png = 시트에서 잘라낸 조각. 주의: tools/make_sprites.py를 다�
 
 ## 병맛 3D 버전 (2026-12-22, Gemini gemini-3-pro-image)
 손님·물건·가게는 이제 코드로 만든 3D 모델이라 위의 픽셀 그림들은 게임에서 쓰지 않아요(원본만 보관, 자르는 도구는 삭제: git 기록 eddf341에 있음).
-- toy_logo.png -> assets/ui/logo.png + web/logo.webp + assets/boot_splash.png
+- toy_logo.png: 예전 로고, 원본만 보관
 
 ## 각진 로우폴리 (2026-12-22, Gemini gemini-3-pro-image, 게임 속 모델 사진을 참조)
 - poly_icons.png + poly_icons2.png -> assets/ui/*.png (흰 스티커 테두리는 도구가 넣음)
@@ -49,3 +49,6 @@ cut_*.png = 시트에서 잘라낸 조각. 주의: tools/make_sprites.py를 다�
 - 다시 만들기: `python tools/make_art.py`
 - 손님 표정: `python tools/make_faces.py` -> assets/faces.png
 - 도감 얼굴 사진: `godot --path . -s tools/shoot_people.gd` -> assets/ui/face_0..8.png (게임 모델을 찍은 것)
+- logo_ko.png / logo_en.png -> assets/ui/logo_*.png, web/logo_*.webp, 영어판은 assets/boot_splash.png에도
+- poly_icons3.png -> 오늘의 행사 카드 그림(hourglass, magnet, gold, rocket, coins, heart, giant, boxes, calendar, glove)
+- assets/ui/cat_*.png: 가게 고양이 모델을 찍은 것 (`tools/shoot_people.gd`)
