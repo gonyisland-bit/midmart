@@ -67,7 +67,7 @@ func ring(pos: Vector2, color: Color, radius := 48.0, dur := 0.3) -> void:
 	tw.tween_callback(n.queue_free)
 
 
-## Big centred callout (combo milestones, FEVER): punches in, hangs, fades up.
+## Big centred callout (night title, one-line bonus): punches in, hangs, fades up.
 func big_text(text: String, y: float, color: Color, fs := 30) -> void:
 	var l := label(text, Vector2(0, y), fs, color, 360, HORIZONTAL_ALIGNMENT_CENTER)
 	l.add_theme_constant_override("outline_size", 8)

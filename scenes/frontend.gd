@@ -1,5 +1,5 @@
 extends Node2D
-## Title screen, opening comic and the "근무 일지" (night select) menu for the shift prototype.
+## Title screen, opening comic and the "근무 일지" (night select) menu, shop and settings.
 
 const Pixel := preload("res://scenes/pixel.gd")
 const OPENING := [
@@ -190,10 +190,6 @@ func show_title() -> void:
 	var tw := create_tween()
 	tw.tween_property(logo, "position:y", maxf(0.0, top_y() + 4.0), 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(logo, "modulate:a", 1.0, 0.8)
-	if main.bot:
-		await get_tree().create_timer(1.2).timeout
-		await main._snap("00_title")
-		_title_tap()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -245,12 +241,6 @@ func show_opening() -> void:
 	_op_scale = 0.5 * minf(1.0, (avail - 3 * 58.0) / (need - 3 * 58.0))
 	_op_y = top + 40.0
 	_show_panel(0)
-	if main.bot:
-		for i in 3:
-			await get_tree().create_timer(0.9).timeout
-			if i == 2:
-				await main._snap("01_opening")
-			_opening_next()
 
 
 func _show_panel(i: int) -> void:
@@ -361,32 +351,39 @@ func show_menu() -> void:
 			total_stars += int(main.save["stars"][k])
 		box.add_child(_ink("1챕터 · 첫 번째 주   ★ %d/%d   지갑 $%d" % [total_stars, main.NIGHTS.size() * 3, int(main.save["wallet"])], 12, Color(0.45, 0.32, 0.22)))
 		var unlocked := int(main.save["unlocked"])
-		for i in main.NIGHTS.size() + 1:
+		for i in main.NIGHTS.size():
 			var n: int = i + 1
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(0, 42 if compact else 48)
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_size_override("font_size", 12 if compact else 13)
-			if n > main.NIGHTS.size():   # endless
-				if unlocked > main.NIGHTS.size():
-					b.text = "끝없는 밤 · 보너스\n최고 기록 %d명" % int(main.save["endless_best"])
-					b.pressed.connect(func(): _go_night(main.ENDLESS_NIGHT))
-				else:
-					b.text = "끝없는 밤 · ???\n1챕터를 끝내면 열려요"
-					b.disabled = true
-			elif n <= unlocked:
+			var b := _list_button(42 if compact else 48)
+			if n <= unlocked:
 				var st := int(main.save["stars"].get(str(n), 0))
-				var stars := ""
-				for j in 3:
-					stars += "★" if j < st else "☆"
 				var best := int(main.save["best"].get(str(n), 0))
-				b.text = "NIGHT %d · %s\n%s   %s" % [n, main.NIGHTS[i]["title"], stars, ("최고 팁 $%d" % best) if best > 0 else "새로운 밤!"]
+				b.text = "NIGHT %d · %s\n%s   %s" % [n, main.NIGHTS[i]["title"], "★".repeat(st) + "☆".repeat(3 - st), ("최고 팁 $%d" % best) if best > 0 else "새로운 밤!"]
 				b.pressed.connect(func(): _go_night(n))
 			else:
 				b.text = "NIGHT %d · ???\n이전 밤을 끝내면 열려요" % n
 				b.disabled = true
 			box.add_child(b)
+		var extra := HBoxContainer.new()
+		extra.add_theme_constant_override("separation", 5)
+		box.add_child(extra)
+		var daily := _list_button(46)
+		daily.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if unlocked > main.DAILY_UNLOCK:
+			daily.text = "오늘의 영수증\n" + ("최고 $%d" % main.daily_best() if main.daily_best() > 0 else "오늘 아직 안 함")
+			daily.pressed.connect(func(): _go_night(main.DAILY_NIGHT))
+		else:
+			daily.text = "오늘의 영수증\nNIGHT %d 끝내면 열림" % main.DAILY_UNLOCK
+			daily.disabled = true
+		extra.add_child(daily)
+		var endless := _list_button(46)
+		endless.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if unlocked > main.NIGHTS.size():
+			endless.text = "끝없는 밤\n최고 %d명" % int(main.save["endless_best"])
+			endless.pressed.connect(func(): _go_night(main.ENDLESS_NIGHT))
+		else:
+			endless.text = "끝없는 밤\nNIGHT %d 끝내면 열림" % main.NIGHTS.size()
+			endless.disabled = true
+		extra.add_child(endless)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 5)
 		box.add_child(row)
@@ -397,11 +394,6 @@ func show_menu() -> void:
 				pair[1].call())
 			row.add_child(sb)
 	)
-	if main.bot:
-		await get_tree().create_timer(0.8).timeout
-		await main._snap("02_menu")
-		hide_all()
-		main.show_night_intro(1)
 
 
 func _go_night(n: int) -> void:
@@ -410,32 +402,33 @@ func _go_night(n: int) -> void:
 	main.show_night_intro(n)
 
 
+## Laser colours and beep sounds. Tap to buy, tap again to use.
 func show_shop() -> void:
+	var compact := bottom_y() - top_y() < 700.0
 	_open_paper(func(box: VBoxContainer):
 		box.add_child(_ink("가게 상점", 22))
-		box.add_child(_ink("받은 팁으로 가게를 바꿔요   지갑 $%d" % int(main.save["wallet"]), 12, Color(0.45, 0.32, 0.22)))
-		for u in main.D.UPGRADES:
-			var lv: int = main.upg(u["id"])
-			var costs: Array = u["cost"]
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(0, 52)
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_size_override("font_size", 12)
-			var lv_txt := "Lv %d/%d" % [lv, costs.size()]
-			if lv >= costs.size():
-				b.text = "%s  %s · 완료\n%s" % [u["name"], lv_txt, u["desc"]]
-				b.disabled = true
-			else:
-				var cost: int = costs[lv]
-				b.text = "%s  %s · $%d\n%s" % [u["name"], lv_txt, cost, u["desc"]]
-				b.disabled = int(main.save["wallet"]) < cost
-				b.pressed.connect(func():
-					main.save["wallet"] = int(main.save["wallet"]) - cost
-					main.save["upg"][u["id"]] = lv + 1
-					main.save_game()
+		box.add_child(_ink("받은 팁으로 스캐너를 꾸며요   지갑 $%d" % int(main.save["wallet"]), 12, Color(0.45, 0.32, 0.22)))
+		for u in main.D.SHOP:
+			var id: String = u["id"]
+			var slot: String = u["slot"]
+			var owned: bool = main.save["owned"].has(id)
+			var used: bool = str(main.save[slot]) == id
+			var b := _list_button(42 if compact else 48)
+			b.text = "%s · %s\n%s" % [u["name"], "쓰는 중 ✓" if used else ("바꾸기" if owned else "$%d" % u["cost"]), u["desc"]]
+			b.disabled = not owned and int(main.save["wallet"]) < int(u["cost"])
+			b.pressed.connect(func():
+				if not owned:
+					main.save["wallet"] = int(main.save["wallet"]) - int(u["cost"])
+					main.save["owned"].append(id)
 					SoundManager.play_buy()
-					show_shop())
+				main.save[slot] = id
+				main.save_game()
+				if slot == "voice":
+					for k in [7, 12, 16, 19]:
+						get_tree().create_timer((k - 7) * 0.025).timeout.connect(SoundManager.play_note.bind(k, id))
+				elif owned:
+					SoundManager.play_ui_click()
+				show_shop())
 			box.add_child(b)
 		var back := _small_button("돌아가기")
 		back.pressed.connect(show_menu)
@@ -476,15 +469,6 @@ func show_settings() -> void:
 			main.save_game()
 			vib.text = "진동  " + ("켬" if SoundManager.haptics_enabled else "끔"))
 		box.add_child(vib)
-		var names := {"slide": "밀기 (시제품)", "throw": "던지기"}
-		var st := _small_button("조작  " + names[str(main.save["style"])])
-		st.custom_minimum_size = Vector2(0, 42)
-		st.pressed.connect(func():
-			main.save["style"] = "throw" if str(main.save["style"]) == "slide" else "slide"
-			main.save_game()
-			SoundManager.play_ui_click()
-			st.text = "조작  " + names[str(main.save["style"])])
-		box.add_child(st)
 		var sh := _small_button("화면 흔들림  " + ("켬" if bool(main.save["shake"]) else "끔"))
 		sh.custom_minimum_size = Vector2(0, 42)
 		sh.pressed.connect(func():
@@ -496,6 +480,15 @@ func show_settings() -> void:
 		back.pressed.connect(show_menu)
 		box.add_child(back)
 	)
+
+
+func _list_button(h: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, h)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 12)
+	return b
 
 
 func _small_button(t: String) -> Button:

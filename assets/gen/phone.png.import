@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b8lishbvyyqt"
-path="res://.godot/imported/counter_plain.png-eaf3b7ab0938663f11b4c58998710ec8.ctex"
+uid="uid://dfjilfvy6x16n"
+path="res://.godot/imported/phone.png-7c4cda19532b837ab423221532a94640.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/counter_plain.png"
-dest_files=["res://.godot/imported/counter_plain.png-eaf3b7ab0938663f11b4c58998710ec8.ctex"]
+source_file="res://assets/gen/phone.png"
+dest_files=["res://.godot/imported/phone.png-7c4cda19532b837ab423221532a94640.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

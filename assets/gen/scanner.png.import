@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://br8ns1vyip2c4"
-path="res://.godot/imported/pos_terminal.png-243f7dcef202ad4fb79bba505a47f85b.ctex"
+uid="uid://df5dkf4p20owp"
+path="res://.godot/imported/scanner.png-ff68cac240affbbaf0d19de8efe38fa9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/gen/pos_terminal.png"
-dest_files=["res://.godot/imported/pos_terminal.png-243f7dcef202ad4fb79bba505a47f85b.ctex"]
+source_file="res://assets/gen/scanner.png"
+dest_files=["res://.godot/imported/scanner.png-ff68cac240affbbaf0d19de8efe38fa9.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

@@ -10,17 +10,16 @@ var pool_idx: int = 0
 var muted: bool = false
 var haptics_enabled: bool = true
 
-var sfx_beep: AudioStreamWAV
-var sfx_perfect: AudioStreamWAV
+var voices := {}              # beep voice id -> one note at C5, pitched to play tunes
+var sfx_line: AudioStreamWAV
 var sfx_miss: AudioStreamWAV
-var sfx_fever: AudioStreamWAV
 var sfx_buy: AudioStreamWAV
 var sfx_click: AudioStreamWAV
 var sfx_misread: AudioStreamWAV
 var sfx_chime: AudioStreamWAV
 var sfx_coin: AudioStreamWAV
 var sfx_whoosh: AudioStreamWAV
-var sfx_flip: AudioStreamWAV
+var sfx_meow: AudioStreamWAV
 var sfx_ghost: AudioStreamWAV
 
 
@@ -34,20 +33,22 @@ func _ready() -> void:
 
 
 func _build_sounds() -> void:
-	sfx_beep = _make_tone(0.085, 1380.0, 1480.0, "square", 0.20)
-	sfx_perfect = _make_sequence([
-		{"freq": 1046.5, "dur": 0.055, "wave": "square", "vol": 0.19},
-		{"freq": 1568.0, "dur": 0.11, "wave": "triangle", "vol": 0.24},
+	voices = {
+		"beep": _make_note(0.13, "square", 0.17, 0.35, 3.0),
+		"box": _make_note(0.42, "sine", 0.26, 0.5, 5.0),
+		"chip": _make_note(0.12, "triangle", 0.34, 0.0, 2.0),
+		"meow": _make_meow(0.2, 0.26),
+	}
+	sfx_meow = _make_meow(0.42, 0.3)
+	sfx_line = _make_sequence([
+		{"freq": 1046.5, "dur": 0.07, "wave": "square", "vol": 0.16},
+		{"freq": 1318.5, "dur": 0.07, "wave": "square", "vol": 0.16},
+		{"freq": 1568.0, "dur": 0.07, "wave": "square", "vol": 0.17},
+		{"freq": 2093.0, "dur": 0.24, "wave": "triangle", "vol": 0.26},
 	])
 	sfx_miss = _make_sequence([
 		{"freq": 240.0, "dur": 0.10, "wave": "saw", "vol": 0.22},
 		{"freq": 155.0, "dur": 0.16, "wave": "saw", "vol": 0.22},
-	])
-	sfx_fever = _make_sequence([
-		{"freq": 523.25, "dur": 0.07, "wave": "square", "vol": 0.19},
-		{"freq": 659.25, "dur": 0.07, "wave": "square", "vol": 0.19},
-		{"freq": 783.99, "dur": 0.07, "wave": "square", "vol": 0.20},
-		{"freq": 1046.5, "dur": 0.16, "wave": "square", "vol": 0.22},
 	])
 	sfx_buy = _make_sequence([
 		{"freq": 1318.5, "dur": 0.06, "wave": "square", "vol": 0.18},
@@ -67,7 +68,6 @@ func _build_sounds() -> void:
 		{"freq": 2637.0, "dur": 0.16, "wave": "triangle", "vol": 0.18},
 	])
 	sfx_whoosh = _make_tone(0.16, 900.0, 260.0, "triangle", 0.14)
-	sfx_flip = _make_tone(0.07, 500.0, 900.0, "triangle", 0.18)
 	sfx_ghost = _make_ghost(1.1, 0.16)
 
 
@@ -88,20 +88,28 @@ func haptic(duration_ms: int) -> void:
 		Input.vibrate_handheld(duration_ms)
 
 
-func play_beep(combo: int = 0) -> void:
-	_play(sfx_beep, 1.0 + minf(float(combo) * 0.028, 0.55), -4.0)
+## One scan of a stroke: semitones above C5, so a stroke plays a little tune.
+func play_note(semitone: int, voice: String) -> void:
+	if muted:
+		return
+	var p := players[pool_idx]
+	pool_idx = (pool_idx + 1) % POOL_SIZE
+	p.stream = voices.get(voice, voices["beep"])
+	p.pitch_scale = pow(2.0, semitone / 12.0)
+	p.volume_db = -3.0
+	p.play()
 
 
-func play_perfect(combo: int = 0) -> void:
-	_play(sfx_perfect, 1.0 + minf(float(combo) * 0.025, 0.50), -3.0)
+func play_line() -> void:
+	_play(sfx_line, 1.0, -2.0)
+
+
+func play_meow() -> void:
+	_play(sfx_meow, 1.0, -2.0)
 
 
 func play_miss() -> void:
 	_play(sfx_miss, 1.0, -2.0)
-
-
-func play_fever() -> void:
-	_play(sfx_fever, 1.0, -2.0)
 
 
 func play_buy() -> void:
@@ -126,10 +134,6 @@ func play_coin() -> void:
 
 func play_whoosh() -> void:
 	_play(sfx_whoosh, randf_range(0.9, 1.1), -5.0)
-
-
-func play_flip() -> void:
-	_play(sfx_flip, 1.0, -4.0)
 
 
 func play_ghost() -> void:
@@ -185,6 +189,33 @@ func _make_sequence(notes: Array) -> AudioStreamWAV:
 				sample = _sample_wave(phase, wave) * vol * minf(t * 22.0, 1.0) * (1.0 - t * 0.75)
 			data.encode_s16((cursor + i) * 2, clampi(int(sample * 32767.0), -32768, 32767))
 		cursor += count
+	return _wrap_wav(data)
+
+
+## A plucked C5. octave = level of the note an octave up, decay = how fast it dies.
+func _make_note(duration: float, wave: String, volume: float, octave: float, decay: float) -> AudioStreamWAV:
+	var total := int(duration * SAMPLE_RATE)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	for i in range(total):
+		var t := float(i) / SAMPLE_RATE
+		var u := float(i) / total
+		var v := _sample_wave(t * 523.25, wave) + octave * _sample_wave(t * 1046.5, wave)
+		v *= volume * minf(u * 40.0, 1.0) * exp(-decay * u) * (1.0 - u)
+		data.encode_s16(i * 2, clampi(int(v * 32767.0), -32768, 32767))
+	return _wrap_wav(data)
+
+
+func _make_meow(duration: float, volume: float) -> AudioStreamWAV:
+	var total := int(duration * SAMPLE_RATE)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	var phase := 0.0
+	for i in range(total):
+		var u := float(i) / total
+		phase += 523.25 * (0.82 + 0.34 * sin(minf(u * 1.35, 1.0) * PI)) / SAMPLE_RATE
+		var v := sin(phase * TAU) + 0.5 * sin(phase * 2.0 * TAU) * (1.0 - u) + 0.3 * sin(phase * 3.0 * TAU)
+		data.encode_s16(i * 2, clampi(int(v * 0.6 * volume * sin(u * PI) * 32767.0), -32768, 32767))
 	return _wrap_wav(data)
 
 

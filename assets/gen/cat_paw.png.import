@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cxxmmc1u3jlj1"
-path="res://.godot/imported/scanner_gun.png-95dc44e0f1126b62b061e7680699e486.ctex"
+uid="uid://d1tv1kolebuh1"
+path="res://.godot/imported/cat_paw.png-78768c8796d9a3c690bf83ff843ad545.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/gen/scanner_gun.png"
-dest_files=["res://.godot/imported/scanner_gun.png-95dc44e0f1126b62b061e7680699e486.ctex"]
+source_file="res://assets/gen/cat_paw.png"
+dest_files=["res://.godot/imported/cat_paw.png-78768c8796d9a3c690bf83ff843ad545.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
