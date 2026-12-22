@@ -388,7 +388,7 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 	chain += 1
 	best_chain = maxi(best_chain, chain)
 	laser.chain = chain
-	clock_running = true
+	clock_running = not tutorial   # the very first customer waits as long as you need
 	guide.on = false
 	var tune: Array = _cfg()["tune"]
 	SoundManager.play_note(tune[(chain - 1) % tune.size()] + (12 if chain > tune.size() else 0), save["voice"])
