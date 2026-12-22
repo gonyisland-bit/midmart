@@ -89,9 +89,14 @@ func build(pile: Node2D, laser: Node2D) -> void:
 	_pat = Node2D.new()
 	_pat.draw.connect(_draw_patience)
 	add_child(_pat)
-	_caption = fx.label("", Vector2(0, 0), 16, Color(1, 1, 1), 360, HORIZONTAL_ALIGNMENT_CENTER)
+	_caption = Style.label("", 15, Color.WHITE)
+	var pill: StyleBoxFlat = Style.box(Color(0.09, 0.07, 0.21, 0.82), 14, 5, 0).duplicate()
+	pill.content_margin_left = 14
+	pill.content_margin_right = 14
+	_caption.add_theme_stylebox_override("normal", pill)
+	_caption.visible = false
 	add_child(_caption)
-	_count = fx.label("", Vector2(0, 336), 60, Color(1, 1, 1, 0.9), 360, HORIZONTAL_ALIGNMENT_CENTER)
+	_count = fx.label("", Vector2(0, 352), 56, Color(1, 1, 1, 0.9), 360, HORIZONTAL_ALIGNMENT_CENTER)
 	_count.pivot_offset = Vector2(180, 36)
 	add_child(_count)
 	_build_hud()
@@ -102,6 +107,9 @@ func _build_bubble() -> void:
 	_bubble.add_theme_stylebox_override("panel", Style.box(Style.CREAM, 12, 8, 3))
 	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bubble.visible = false
+	_bubble.draw.connect(func():   # a tail up to whoever is talking
+		var x := clampf(180.0 - _bubble.position.x, 20.0, _bubble.size.x - 20.0)
+		_bubble.draw_colored_polygon(PackedVector2Array([Vector2(x - 9, 1), Vector2(x + 9, 1), Vector2(x + 1, -10)]), Style.CREAM))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 0)
@@ -122,7 +130,7 @@ func _build_hud() -> void:
 	hud = Node2D.new()
 	add_child(hud)
 	var bar := Panel.new()
-	bar.add_theme_stylebox_override("panel", Style.box(Color(0.16, 0.1, 0.3), 16, 0, 3))
+	bar.add_theme_stylebox_override("panel", Style.box(Color(0.09, 0.07, 0.21), 18, 0, 0))
 	bar.position = Vector2(-30, -140)
 	bar.size = Vector2(420, 186)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -153,12 +161,17 @@ func _draw_goal() -> void:
 	var full := float(_goals[2])
 	var x0 := 124.0
 	var w := 112.0
-	_goal.draw_rect(Rect2(x0 - 2, 33, w + 4, 8), Style.INK)
-	_goal.draw_rect(Rect2(x0, 35, w * clampf(_tips_shown / full, 0.0, 1.0), 4), Style.GOLD if _tips_shown >= float(_goals[0]) else Style.PINK)
+	_goal.draw_style_box(Style.box(Color(0.27, 0.24, 0.44), 3, 0, 0), Rect2(x0, 34, w, 5))
+	var got := w * clampf(_tips_shown / full, 0.0, 1.0)
+	if got > 3.0:
+		_goal.draw_style_box(Style.box(Style.GOLD, 3, 0, 0), Rect2(x0, 34, got, 5))
 	for g in _goals:
 		var x: float = x0 + w * float(g) / full
-		_goal.draw_circle(Vector2(x, 37), 5.5, Style.INK)
-		_goal.draw_circle(Vector2(x, 37), 3.6, Style.GOLD if _tips_shown >= float(g) else Color(0.5, 0.44, 0.72))
+		for q in [[9.0, Color(0.09, 0.07, 0.21)], [6.5, Style.GOLD if _tips_shown >= float(g) else Color(0.46, 0.42, 0.66)]]:
+			var star := PackedVector2Array()
+			for i in 10:
+				star.append(Vector2(x, 36.5) + Vector2.UP.rotated(TAU * i / 10.0) * float(q[0]) * (1.0 if i % 2 == 0 else 0.5))
+			_goal.draw_colored_polygon(star, q[1])
 
 
 func _draw_patience() -> void:
@@ -166,19 +179,19 @@ func _draw_patience() -> void:
 		return
 	var x := sin(Time.get_ticks_msec() * 0.04) * 2.5 if _pat_r < 0.25 else 0.0
 	var fever: bool = world.party_to > 0.5
-	_pat.draw_style_box(Style.box(Style.INK, 7, 0, 0), Rect2(86 + x, 0, 188, 14))
+	_pat.draw_style_box(Style.box(Color(0.09, 0.07, 0.21, 0.88), 7, 0, 0), Rect2(86 + x, 0, 188, 13))
 	if _pat_r > 0.02:
-		var c := Color.from_hsv(fmod(Time.get_ticks_msec() * 0.0008, 1.0), 0.6, 1.0) if fever else (Color(0.42, 0.95, 0.6) if _pat_r > 0.4 else Color(1, 0.38, 0.4))
-		_pat.draw_style_box(Style.box(c, 5, 0, 0), Rect2(89 + x, 3, maxf(8.0, 182.0 * _pat_r), 8))
+		var c := Color.from_hsv(fmod(Time.get_ticks_msec() * 0.0008, 1.0), 0.6, 1.0) if fever else (Color(1, 0.36, 0.4).lerp(Color(1, 0.8, 0.35), clampf((_pat_r - 0.2) / 0.2, 0.0, 1.0)).lerp(Color(0.42, 0.92, 0.66), clampf((_pat_r - 0.4) / 0.2, 0.0, 1.0)))
+		_pat.draw_style_box(Style.box(c, 5, 0, 0), Rect2(89 + x, 3, maxf(8.0, 182.0 * _pat_r), 7))
 
 
 func _draw_gauge() -> void:
-	_gauge.draw_style_box(Style.box(Color(0.13, 0.08, 0.26), 8, 0, 3), GAUGE.grow(3))
+	_gauge.draw_style_box(Style.box(Color(0.09, 0.07, 0.21, 0.88), 8, 0, 0), GAUGE.grow(2))
 	var h := GAUGE.size.y * clampf(_heat_shown, 0.0, 1.0)
 	var t := Time.get_ticks_msec() * 0.0004
 	var y := 0.0
 	while y < h:
-		var c := Color.from_hsv(fmod(0.86 + y / GAUGE.size.y * 0.7 + (t if _heat_shown > 0.98 else 0.0), 1.0), 0.6, 1.0)
+		var c := Color.from_hsv(fmod(y / GAUGE.size.y * 0.7 + t, 1.0), 0.6, 1.0) if _heat_shown > 0.98 else Color(1, 0.3, 0.6).lerp(Style.GOLD, y / GAUGE.size.y)
 		_gauge.draw_rect(Rect2(GAUGE.position.x + 2, GAUGE.end.y - minf(y + 6.0, h), GAUGE.size.x - 4, minf(5.0, h - y)), c)
 		y += 6.0
 
@@ -187,7 +200,7 @@ func _draw_gauge() -> void:
 func layout(top: float) -> void:
 	hud.position.y = top
 	_pat.position.y = top + 52.0
-	_caption.position.y = top + 68.0
+	_caption.position.y = top + 72.0
 
 
 func set_hud(left_text: String, hearts: int, lost: int, goals: Array) -> void:
@@ -272,14 +285,14 @@ func mood(m: String) -> void:
 func say(who: String, text: String) -> void:
 	_bubble_name.text = who
 	text = tr(text)
-	if _bubble_text.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > 316.0:
+	if _bubble_text.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > 190.0:
 		var cut := text.find(" ", text.length() / 2)   # two even lines, broken at a space
 		if cut > 0:
 			text = text.left(cut) + "\n" + text.substr(cut + 1)
 	_bubble_text.text = text
 	_bubble.visible = true
 	_bubble.reset_size()
-	_bubble.position = Vector2(180 - _bubble.size.x * 0.5, 296 - _bubble.size.y)
+	_bubble.position = Vector2(minf(180 - _bubble.size.x * 0.5, 272 - _bubble.size.x), 302 - _bubble.size.y)
 	_bubble.pivot_offset = _bubble.size * Vector2(0.5, 1)
 	_bubble.scale = Vector2(0.7, 0.7)
 	_bubble.create_tween().tween_property(_bubble, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -291,6 +304,9 @@ func hush() -> void:
 
 func caption(text: String) -> void:
 	_caption.text = text
+	_caption.visible = text != ""
+	_caption.reset_size()
+	_caption.position.x = 180.0 - _caption.size.x * 0.5
 
 
 func patience(r: float) -> void:   # < 0 hides it

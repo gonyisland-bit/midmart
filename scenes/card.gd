@@ -18,7 +18,7 @@ func _ready() -> void:
 	_dim = ColorRect.new()
 	_dim.position = Vector2(-400, -200)
 	_dim.size = Vector2(1160, 1100)
-	_dim.color = Color(0.1, 0.05, 0.22, 0.6)
+	_dim.color = Color(0.06, 0.05, 0.17, 0.6)
 	add_child(_dim)
 	visible = false
 
@@ -45,7 +45,7 @@ func open(lines: Array, buttons: Array, icon := "", offers := [], pick := Callab
 		box.add_child(row)
 		for i in offers.size():
 			var o: Dictionary = offers[i]
-			var b := Style.tile(o["id"], o["name"], o["desc"], [Style.GOLD, Color(1, 0.7, 0.84), Color(0.66, 0.92, 1)][i], Vector2(98, 142), 62)
+			var b := Style.tile(o["id"], o["name"], o["desc"], [Color(1, 0.91, 0.66), Color(1, 0.86, 0.9), Color(0.82, 0.92, 1)][i], Vector2(98, 142), 62)
 			b.pressed.connect(func(): pick.call(o["id"]))
 			row.add_child(b)
 	_buttons(box, buttons, not offers.is_empty())
@@ -87,6 +87,9 @@ func receipt(d: Dictionary, buttons: Array) -> void:
 	box.add_child(holder)
 	if d["note"] != "":
 		box.add_child(_text(d["note"], 12, INK))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	box.add_child(gap)
 	_buttons(box, buttons)
 	_show(true)
 
@@ -105,7 +108,7 @@ func _fresh(sb: StyleBox) -> VBoxContainer:
 
 func _text(t: String, fs: int, c: Color) -> Label:
 	var l := Label.new()
-	l.text = t
+	l.text = Style.wrap(tr(t), fs, 262.0)
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_color_override("font_color", c)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -142,7 +145,7 @@ func _buttons(box: VBoxContainer, buttons: Array, small := false) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 19 if i == 0 and not small else 14)
 		b.focus_mode = Control.FOCUS_NONE
-		Style.paint(b, ([Style.CREAM.darkened(0.06), Style.CYAN] if small else [Style.PINK, Style.CYAN, Style.GOLD, Style.GOLD])[mini(i, 3)])
+		Style.paint(b, ([Style.LILAC, Style.LILAC] if small else [Style.PINK, Style.LILAC, Style.LILAC, Style.LILAC])[mini(i, 3)])
 		var act: Callable = buttons[i][1]
 		b.pressed.connect(func():
 			SoundManager.play_ui_click()

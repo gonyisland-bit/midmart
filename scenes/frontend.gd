@@ -11,7 +11,7 @@ const OPENING := [
 	["res://assets/opening_3.png", "그리고... 이 가게엔\n고양이가 한 마리 있었다."],
 ]
 const SaveFile := preload("res://scenes/save_file.gd")
-const NIGHT_COLORS := [Color(1, 0.86, 0.45), Color(1, 0.62, 0.78), Color(0.62, 0.9, 0.72), Color(0.55, 0.8, 1), Color(0.8, 0.72, 1), Color(1, 0.72, 0.45), Color(0.6, 0.92, 0.95)]
+const NIGHT_COLORS := [Color(1, 0.92, 0.7), Color(1, 0.85, 0.89), Color(0.82, 0.95, 0.86), Color(0.8, 0.9, 1), Color(0.89, 0.86, 1), Color(1, 0.88, 0.76), Color(0.8, 0.95, 0.96)]
 
 var main: Node2D
 var mode: String = ""   # title, opening, menu, back
@@ -106,7 +106,7 @@ func bottom_y() -> float:
 func _base(dim_a: float, show_logo: bool) -> void:
 	hide_all()
 	visible = true
-	dim.color = Color(0.14, 0.08, 0.3, dim_a)
+	dim.color = Color(0.06, 0.05, 0.17, dim_a)
 	logo.visible = show_logo
 	tap_label.visible = false
 
@@ -270,7 +270,7 @@ func _open_page(title: String, build: Callable, corner := "") -> void:
 func _grid(box: VBoxContainer, columns: int) -> GridContainer:
 	var g := GridContainer.new()
 	g.columns = columns
-	g.add_theme_constant_override("h_separation", 7)
+	g.add_theme_constant_override("h_separation", 7 if columns < 4 else 5)
 	g.add_theme_constant_override("v_separation", 7)
 	box.add_child(g)
 	return g
@@ -309,15 +309,15 @@ func _home() -> void:
 			b.focus_mode = Control.FOCUS_NONE
 			b.custom_minimum_size = Vector2(36 if unlocked > 7 else 44, 54)
 			b.disabled = not open
-			Style.paint(b, Style.PINK if n == _pick else (Style.GOLD if st > 0 else Color(0.8, 0.92, 1)), 10)
+			Style.paint(b, Style.PINK if n == _pick else (Color(1, 0.91, 0.64) if st > 0 else Style.LILAC), 10)
 			var v := VBoxContainer.new()
 			v.set_anchors_preset(Control.PRESET_FULL_RECT)
 			v.offset_bottom = -5
 			v.alignment = BoxContainer.ALIGNMENT_CENTER
 			v.add_theme_constant_override("separation", -2)
 			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			v.add_child(Style.label(["월", "화", "수", "목", "금", "토", "일"][d], 15, Style.INK if open else Color(0.35, 0.3, 0.46)))
-			v.add_child(Style.label("★".repeat(st) if st > 0 else ("KING" if d == 6 else "·"), 9, Color(0.72, 0.36, 0.02) if st > 0 else Style.SOFT))
+			v.add_child(Style.label(["월", "화", "수", "목", "금", "토", "일"][d], 15, (Color.WHITE if n == _pick else Style.INK) if open else Color(0.62, 0.58, 0.71)))
+			v.add_child(Style.label("★".repeat(st) if st > 0 else ("KING" if d == 6 else "·"), 9, Color(1, 0.88, 0.5) if n == _pick else (Color(0.72, 0.36, 0.02) if st > 0 else (Style.SOFT if open else Color(0.66, 0.62, 0.74)))))
 			b.add_child(v)
 			b.pressed.connect(func():
 				SoundManager.play_ui_click()
@@ -328,7 +328,7 @@ func _home() -> void:
 			strip.add_child(_arrow("▶", main.week_of(unlocked) > _week, 1))
 		var c: Dictionary = main.D.night(_pick)
 		var big := PanelContainer.new()
-		big.add_theme_stylebox_override("panel", Style.box(NIGHT_COLORS[(_pick - 1) % 7], 16, 8, 3))
+		big.add_theme_stylebox_override("panel", Style.box(NIGHT_COLORS[(_pick - 1) % 7], 16, 8, 0))
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)
 		big.add_child(h)
@@ -340,8 +340,8 @@ func _home() -> void:
 		var got := int(main.save["stars"].get(str(_pick), 0))
 		var best := int(main.save["best"].get(str(_pick), 0))
 		for r in [["NIGHT %d" % _pick, 14, Style.SOFT.darkened(0.2)], [c["title"], 21, Style.INK], [c["tag"], 13, Color(0.8, 0.08, 0.42)],
-				["★".repeat(got) + "☆".repeat(3 - got) + ("  $%d" % best if best > 0 else ""), 16, Color(0.62, 0.3, 0.0)]]:
-			var l := Style.label(r[0], r[1], r[2])
+				["★".repeat(got) + "☆".repeat(3 - got) + ("  $%d" % best if best > 0 else ""), 16, Color(0.7, 0.38, 0.02) if got > 0 else Color(Style.SOFT, 0.55)]]:
+			var l := Style.label(Style.wrap(tr(r[0]), r[1], 188.0), r[1], r[2])
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.custom_minimum_size.x = 190
 			side.add_child(l)
@@ -357,15 +357,15 @@ func _home() -> void:
 		var two := _grid(box, 2)
 		var daily: bool = unlocked > main.DAILY_UNLOCK
 		var endless: bool = unlocked > main.D.NIGHTS.size()
-		for q in [[daily, "receipt", "오늘의 영수증", (tr("최고 $%d") % main.daily_best() if main.daily_best() > 0 else tr("매일 새 손님")) if daily else tr("%d번째 밤 뒤") % main.DAILY_UNLOCK, Color(1, 0.95, 0.85), main.DAILY_NIGHT],
-				[endless, "moon", "끝없는 밤", tr("최고 %d명") % int(main.save["endless_best"]) if endless else tr("%d번째 밤 뒤") % main.D.NIGHTS.size(), Color(0.72, 0.66, 1), main.ENDLESS_NIGHT]]:
+		for q in [[daily, "receipt", "오늘의 영수증", (tr("최고 $%d") % main.daily_best() if main.daily_best() > 0 else tr("매일 새 손님")) if daily else tr("%d번째 밤 뒤") % main.DAILY_UNLOCK, Color(1, 0.92, 0.76), main.DAILY_NIGHT],
+				[endless, "moon", "끝없는 밤", tr("최고 %d명") % int(main.save["endless_best"]) if endless else tr("%d번째 밤 뒤") % main.D.NIGHTS.size(), Color(0.84, 0.81, 1), main.ENDLESS_NIGHT]]:
 			var b := Style.tile(q[1] if q[0] else "lock", q[2], q[3], q[4], Vector2(158, 104 if tall else 92), 54.0 if tall else 44.0)
 			b.disabled = not q[0]
 			b.pressed.connect(func(): _go_night(q[5]))
 			two.add_child(b)
 		var row := _grid(box, 4)
-		for q in [["bag", "상점", show_shop, Style.PINK], ["book", "손님 도감", show_book, Style.GOLD], ["gear", "설정", show_settings, Style.CYAN], ["disco", "타이틀", show_title, Color(0.75, 0.65, 1)]]:
-			var b := Style.tile(q[0], q[1], "", q[3], Vector2(75, 78 if tall else 70), 40.0 if tall else 34.0)
+		for q in [["bag", "상점", show_shop, Style.LILAC], ["book", "손님 도감", show_book, Style.LILAC], ["gear", "설정", show_settings, Style.LILAC], ["disco", "타이틀", show_title, Style.LILAC]]:
+			var b := Style.tile(q[0], q[1], "", q[3], Vector2(77, 78 if tall else 70), 40.0 if tall else 34.0)
 			b.pressed.connect(func():
 				SoundManager.play_ui_click()
 				q[2].call())
@@ -382,7 +382,7 @@ func _arrow(text: String, on: bool, step: int) -> Button:
 	b.custom_minimum_size = Vector2(26, 54)
 	b.add_theme_font_size_override("font_size", 12)
 	b.disabled = not on
-	Style.paint(b, Style.CREAM.darkened(0.08), 8)
+	Style.paint(b, Style.LILAC, 8)
 	b.pressed.connect(func():
 		SoundManager.play_ui_click()
 		_week += step
@@ -393,7 +393,7 @@ func _arrow(text: String, on: bool, step: int) -> Button:
 
 func _badge(b: Control, text: String, x := 62.0) -> void:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Style.box(Color(1, 0.25, 0.4), 9, 4, 3))
+	p.add_theme_stylebox_override("panel", Style.box(Color(1, 0.25, 0.4), 9, 4, 0))
 	p.add_child(Style.label(text, 11, Color.WHITE))
 	p.position = Vector2(x, -7)
 	p.rotation = 0.14
@@ -443,7 +443,7 @@ func show_shop() -> void:
 			b.custom_minimum_size = Vector2(76, 42)
 			b.focus_mode = Control.FOCUS_NONE
 			b.add_theme_font_size_override("font_size", 13)
-			Style.paint(b, Style.PINK if sl[0] == _tab else Style.CREAM.darkened(0.08), 10)
+			Style.paint(b, Style.PINK if sl[0] == _tab else Style.LILAC, 10)
 			b.pressed.connect(func():
 				SoundManager.play_ui_click()
 				_tab = sl[0]
@@ -456,7 +456,7 @@ func show_shop() -> void:
 			var used: bool = str(main.save[_tab]) == id
 			var poor: bool = not owned and int(main.save["wallet"]) < int(u["cost"])
 			var b := Style.tile(_beam_art(id, 96.0) if _tab == "laser" else u["icon"], u["name"], "쓰는 중" if used else ("쓰기" if owned else "$%d" % u["cost"]),
-				Style.GOLD if used else (Color(0.8, 0.95, 0.85) if owned else (Color(0.86, 0.83, 0.92) if poor else Color(1, 0.8, 0.88))), Vector2(158, 158), 96.0)
+				Color(1, 0.89, 0.58) if used else (Color(0.84, 0.95, 0.88) if owned else (Style.LILAC if poor else Color(1, 0.86, 0.9))), Vector2(158, 158), 96.0)
 			b.pressed.connect(func(): _shop_tap(u, owned, poor))
 			g.add_child(b)
 		_back(box, show_menu)
@@ -502,7 +502,7 @@ func show_book() -> void:
 			if not known:
 				art.modulate = Color(0.16, 0.1, 0.3, 0.55)
 			var b := Style.tile(art, main.D.person(look)["name"] if known else "???", "♥ %d" % one if known else "아직",
-				(Style.GOLD if one >= SaveFile.need(look) else Color(0.75, 0.9, 1)) if known else Color(0.86, 0.83, 0.92), Vector2(78, 116), 68)
+				(Color(1, 0.89, 0.58) if one >= SaveFile.need(look) else Color(0.82, 0.92, 1)) if known else Style.OFF, Vector2(78, 116), 68)
 			b.pressed.connect(func():
 				if known:
 					SoundManager.play_ui_click()
@@ -525,7 +525,7 @@ func show_person(look: int) -> void:
 		top.add_theme_constant_override("separation", 10)
 		box.add_child(top)
 		var frame := PanelContainer.new()
-		frame.add_theme_stylebox_override("panel", Style.box(Color(0.75, 0.9, 1), 14, 4, 3))
+		frame.add_theme_stylebox_override("panel", Style.box(Color(0.82, 0.92, 1), 14, 4, 0))
 		frame.add_child(Style.icon("face_%d" % look, 118))
 		top.add_child(frame)
 		var side := VBoxContainer.new()
@@ -543,11 +543,11 @@ func show_person(look: int) -> void:
 		var tale: Dictionary = who.get("story", {main.D.GHOST_NIGHT: main.D.GHOST_LINES} if look == 8 else {})
 		for n in tale:
 			var heard: bool = m["story"].any(func(x): return int(x) == n)
-			box.add_child(_note(tr("%d번째 밤") % n, tr(tale[n][0]) + "\n" + tr(tale[n][1]) if heard else "이 밤에 만나면 들을 수 있어요", Color.WHITE if heard else Color(0.9, 0.87, 0.93), heard))
+			box.add_child(_note(tr("%d번째 밤") % n, tr(tale[n][0]) + "\n" + tr(tale[n][1]) if heard else "이 밤에 만나면 들을 수 있어요", Color(0.95, 0.94, 1) if heard else Style.OFF, heard))
 		if one >= need:
-			box.add_child(_note("♥ 숨은 이야기", main.D.page(look)["secret"], Style.GOLD, true))
+			box.add_child(_note("♥ 숨은 이야기", main.D.page(look)["secret"], Color(1, 0.91, 0.64), true))
 		else:
-			box.add_child(_note("♥ 숨은 이야기", tr("한 줄 삑 %d번 더!") % (need - one), Color(0.9, 0.87, 0.93), false))
+			box.add_child(_note("♥ 숨은 이야기", tr("한 줄 삑 %d번 더!") % (need - one), Style.OFF, false))
 		_back(box, show_book)
 	, "♥ %d" % one)
 
@@ -555,12 +555,12 @@ func show_person(look: int) -> void:
 ## A slip of paper with a small heading.
 func _note(head: String, text: String, col: Color, open: bool) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Style.box(col, 10, 7, 2))
+	p.add_theme_stylebox_override("panel", Style.box(col, 10, 7, 0))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 1)
 	p.add_child(v)
 	for r in [[head, 11, Style.SOFT], [text, 13, Style.INK if open else Style.SOFT]]:
-		var l := Style.label(r[0], r[1], r[2])
+		var l := Style.label(Style.wrap(tr(r[0]), r[1], 304.0), r[1], r[2])
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 306
@@ -573,7 +573,7 @@ func _back(box: VBoxContainer, where: Callable) -> void:
 	b.text = "돌아가기"
 	b.custom_minimum_size = Vector2(0, 46)
 	b.focus_mode = Control.FOCUS_NONE
-	Style.paint(b, Style.CYAN)
+	Style.paint(b, Style.LILAC)
 	b.pressed.connect(func():
 		SoundManager.play_ui_click()
 		where.call())
@@ -591,7 +591,7 @@ func show_settings() -> void:
 			lb.custom_minimum_size = Vector2(88, 44)
 			lb.focus_mode = Control.FOCUS_NONE
 			lb.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-			Style.paint(lb, Style.PINK if TranslationServer.get_locale().begins_with(l[0]) else Color(0.86, 0.83, 0.92))
+			Style.paint(lb, Style.PINK if TranslationServer.get_locale().begins_with(l[0]) else Style.LILAC)
 			lb.pressed.connect(func():
 				main.save["lang"] = l[0]
 				main.apply_settings()
@@ -619,7 +619,7 @@ func _steps(text: String, key: String) -> Control:
 	var values := [0.0, 0.3, 0.6, 1.0]
 	var show := func():
 		for i in 4:
-			Style.paint(blocks[i], Style.PINK if i > 0 and float(main.save[key]) >= values[i] - 0.01 else (Style.SOFT.lightened(0.3) if i == 0 else Color(0.86, 0.83, 0.92)), 10)
+			Style.paint(blocks[i], Style.PINK if i > 0 and float(main.save[key]) >= values[i] - 0.01 else (Style.OFF if i == 0 else Style.LILAC), 10)
 	for i in 4:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(46, 44)
@@ -645,7 +645,7 @@ func _switch(text: String, read: Callable, write: Callable) -> Control:
 	b.focus_mode = Control.FOCUS_NONE
 	var show := func():
 		b.text = "켬" if read.call() else "끔"
-		Style.paint(b, Style.PINK if read.call() else Color(0.86, 0.83, 0.92))
+		Style.paint(b, Style.PINK if read.call() else Style.LILAC)
 	b.pressed.connect(func():
 		write.call(not read.call())
 		main.apply_settings()

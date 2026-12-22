@@ -13,12 +13,12 @@ const SPOT := Vector3(0, -1.0, -1.9)
 const FLOOR_Y := -1.5
 ## The look of a week: light on the shop, counter colour, what drifts through the air.
 const THEMES := [
-	{"wash": Color(1, 1, 1), "counter": Color(0.4, 0.35, 0.8), "air": ""},
-	{"wash": Color(0.62, 1.0, 1.08), "counter": Color(0.2, 0.42, 0.66), "air": "rain"},
-	{"wash": Color(1.5, 0.95, 1.0), "counter": Color(0.76, 0.4, 0.62), "air": "petals"},
-	{"wash": Color(0.8, 1.4, 1.15), "counter": Color(0.16, 0.56, 0.62), "air": "bubbles"},
-	{"wash": Color(1.0, 1.3, 1.3), "counter": Color(0.42, 0.55, 0.86), "air": "snow"},
-	{"wash": Color(1.6, 0.9, 0.55), "counter": Color(0.62, 0.32, 0.24), "air": "leaves"},
+	{"wash": Color(1, 1, 1), "counter": Color(0.34, 0.3, 0.68), "air": ""},
+	{"wash": Color(0.62, 1.0, 1.08), "counter": Color(0.16, 0.35, 0.58), "air": "rain"},
+	{"wash": Color(1.5, 0.95, 1.0), "counter": Color(0.6, 0.32, 0.52), "air": "petals"},
+	{"wash": Color(0.8, 1.4, 1.15), "counter": Color(0.12, 0.44, 0.5), "air": "bubbles"},
+	{"wash": Color(1.0, 1.3, 1.3), "counter": Color(0.34, 0.45, 0.74), "air": "snow"},
+	{"wash": Color(1.6, 0.9, 0.55), "counter": Color(0.52, 0.28, 0.24), "air": "leaves"},
 ]
 const BAG_AT := Vector2(312, 336)     # the paper bag stands here; scanned things drop in
 const HAND_AT := Vector2(182, 372)    # ... and is pushed over to the customer
@@ -49,6 +49,8 @@ var _bag_to := Vector3.ZERO   # where it slides
 var _carried := false         # the bag is in the customer's hand
 var _shake := Vector2.ZERO
 var _shop_mat: ShaderMaterial
+var _rim_mat: ShaderMaterial
+var _shades := []             # [soft shadow, thing it belongs to, size]
 var _floor_mat: ShaderMaterial
 var _counter_mat: ShaderMaterial
 var _air: CPUParticles3D
@@ -57,7 +59,7 @@ var _air: CPUParticles3D
 func _ready() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.035, 0.022, 0.09)
+	env.background_color = Color(0.03, 0.028, 0.085)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -98,6 +100,12 @@ func _ready() -> void:
 	add_child(cat)
 	basket = _model(Goods.basket(), at(Vector2(136, 338)), Vector3(0.1, 0.25, 0))
 	basket.visible = false
+	for q in [[bag, 0.62], [basket, 0.95], [cat, 0.75]]:
+		var sh := MeshInstance3D.new()
+		sh.mesh = PlaneMesh.new()
+		sh.material_override = Kit.shade()
+		add_child(sh)
+		_shades.append([sh, q[0], q[1]])
 	gun = _model(Goods.scanner("scanner"), Vector3.ZERO, Vector3.ZERO)
 	gun.scale = Vector3.ONE * 0.3
 	var hand := MeshInstance3D.new()
@@ -196,6 +204,11 @@ func _process(delta: float) -> void:
 	_basket_kick = maxf(0.0, _basket_kick - delta * 5.0)
 	basket.rotation.z = sin(_basket_kick * 14.0) * 0.35 * _basket_kick
 	basket.scale = Vector3.ONE * (0.62 + 0.14 * _basket_kick)
+	for q in _shades:
+		var on: Node3D = q[1]
+		q[0].visible = on.visible and not (on == bag and _carried)
+		q[0].position = Vector3(on.position.x, 0.034, on.position.z + 0.06)
+		q[0].scale = Vector3.ONE * float(q[2]) * (_bag_size if on == bag else 1.0)
 	cat.beat = beat
 	cat.party = party
 	var c2 := screen(cat.global_position + Vector3(0, 0.45, 0))
@@ -277,25 +290,30 @@ func _build_store() -> void:
 	fl.material_override = fm
 	_floor_mat = fm
 	_shop_mat = Kit.fresh_material()
+	_shop_mat.set_shader_parameter("haze", Color(0.1, 0.12, 0.3, 0.34))
+	_rim_mat = Kit.fresh_material()
+	_rim_mat.set_shader_parameter("haze", Color(0.1, 0.12, 0.3, 0.12))
 	add_child(fl)
 	var k := Kit.new()   # back wall with fridges
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
-	k.brick(Vector3(0, 2.0, -7.3), Vector3(24, 8, 0.2), Color(0.3, 0.22, 0.52))
+	k.brick(Vector3(0, 2.0, -7.3), Vector3(24, 8, 0.2), Color(0.16, 0.14, 0.34))
 	k.brick(Vector3(0, 3.35, -7.15), Vector3(24, 0.5, 0.15), Color(0.8, 0.3, 0.62))
 	k.brick(Vector3(0, 3.35, -7.1), Vector3(24, 0.16, 0.15), Color(0.45, 0.85, 0.95))
 	var goods := [Color(1, 0.85, 0.35), Color(0.95, 0.35, 0.4), Color(0.35, 0.6, 1), Color(1, 0.6, 0.3), Color(0.5, 0.85, 0.6), Color(0.9, 0.9, 0.95), Color(0.75, 0.5, 0.95)]
-	var night := Color(0.2, 0.14, 0.42)
+	var night := Color(0.16, 0.2, 0.42)
+	var frame := Color(0.2, 0.24, 0.5)
 	for u in 5:
 		var x := (u - 2) * 2.9
-		k.brick(Vector3(x, 0.85, -7.1), Vector3(2.7, 4.3, 0.2), Color(0.33, 0.36, 0.78))
-		k.brick(Vector3(x, 0.85, -7.04), Vector3(2.5, 4.1, 0.2), Color(0.19, 0.18, 0.5))
+		k.brick(Vector3(x, 0.85, -7.1), Vector3(2.7, 4.3, 0.2), frame)
 		for row in 4:
 			var y := -1.05 + row * 1.0
-			k.brick(Vector3(x, y, -6.85), Vector3(2.55, 0.07, 0.4), Color(0.33, 0.36, 0.78))
+			k.brick(Vector3(x, y, -6.85), Vector3(2.55, 0.07, 0.4), frame.lightened(0.12))
+			k.glow(Vector3(x, y + 0.5, -6.97), Vector2(2.5, 0.94), Color(0.4, 0.66, 0.86), Color(0.13, 0.18, 0.42))   # lit from the strip above
+			k.brick(Vector3(x, y + 0.95, -6.7), Vector3(2.4, 0.03, 0.05), Color(0.8, 0.95, 1.0))
 			var px := x - 1.12
 			for group in 3:   # the same product stands in threes, like in a real fridge
-				var col: Color = (goods[rng.randi() % goods.size()] as Color).lerp(night, 0.55)
+				var col: Color = (goods[rng.randi() % goods.size()] as Color).lerp(night, 0.5)
 				var h := rng.randf_range(0.42, 0.66)
 				var can := rng.randf() < 0.5
 				for q in 3:
@@ -310,10 +328,10 @@ func _build_store() -> void:
 	add_child(k.node(_shop_mat))
 	k = Kit.new()   # the counter: a tray with a rim
 	k.box(Vector3(0, -1.2, 2.2), Vector3(5.6, 2.4, 6.4), 0.12, Color(0.4, 0.3, 0.72))
-	k.box(Vector3(0, 0.05, -0.98), Vector3(5.7, 0.26, 0.24), 0.08, Color(0.62, 0.58, 1.0))
+	k.box(Vector3(0, 0.05, -0.98), Vector3(5.7, 0.26, 0.24), 0.08, Color(0.62, 0.6, 0.94))
 	for s in [-1.0, 1.0]:
-		k.box(Vector3(2.75 * s, 0.05, 2.2), Vector3(0.24, 0.26, 6.4), 0.08, Color(0.62, 0.58, 1.0))
-	add_child(k.node(_shop_mat))
+		k.box(Vector3(2.75 * s, 0.05, 2.2), Vector3(0.24, 0.26, 6.4), 0.08, Color(0.62, 0.6, 0.94))
+	add_child(k.node(_rim_mat))
 	k = Kit.new()
 	k.brick(Vector3(0, 0.012, 2.1), Vector3(5.2, 0.02, 5.6), Color(0.33, 0.25, 0.6))
 	var cm := ShaderMaterial.new()
@@ -337,6 +355,7 @@ func theme(i: int) -> void:
 	var t: Dictionary = THEMES[i % THEMES.size()]
 	var w: Color = t["wash"]
 	_shop_mat.set_shader_parameter("wash", Vector3(w.r, w.g, w.b))
+	_rim_mat.set_shader_parameter("wash", Vector3(w.r, w.g, w.b))
 	_floor_mat.set_shader_parameter("wash", Vector3(w.r, w.g, w.b))
 	var c: Color = t["counter"]
 	_counter_mat.set_shader_parameter("top", Vector3(c.r, c.g, c.b))

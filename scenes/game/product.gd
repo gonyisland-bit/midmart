@@ -38,7 +38,6 @@ var _size0: float
 var _code_id: int
 
 static var _shadow_mesh: PlaneMesh
-static var _shadow_mat: StandardMaterial3D
 
 
 func setup(k: Dictionary, from: Vector2, to: Vector2, delay: float, turn: float, spin: float, phase: float) -> void:
@@ -95,14 +94,9 @@ func _ready() -> void:
 		_model.add_child(tag)
 	if _shadow_mesh == null:
 		_shadow_mesh = PlaneMesh.new()
-		_shadow_mat = StandardMaterial3D.new()
-		_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_shadow_mat.albedo_color = Color(0.08, 0.03, 0.2, 0.55)
-		_shadow_mat.albedo_texture = glow_texture()
 	_shadow = MeshInstance3D.new()
 	_shadow.mesh = _shadow_mesh
-	_shadow.material_override = _shadow_mat
+	_shadow.material_override = Kit.shade()
 	world.add_child(_shadow)
 	_update()
 
@@ -188,8 +182,8 @@ func _update() -> void:
 	var fizz := 0.09 * sin(age * 45.0) if shy else 0.0
 	_model.rotation = Vector3(LEAN, 0, fizz - lerpf(_spin, sin(_turn) * 0.24 + groove, e))
 	_model.scale = Vector3(size * squash, size * (2.0 - squash), size * squash)
-	_shadow.position = ground - Vector3(0, 0.42, 0)
-	_shadow.scale = Vector3.ONE * size * (0.75 - 0.25 * sin(u * PI))
+	_shadow.position = ground + Vector3(0, 0.04 - size * 0.42, size * 0.2)   # right under its foot
+	_shadow.scale = Vector3(size, 1.0, size * 0.72) * (0.74 - 0.3 * minf(lift, 1.0))
 	var look := (world.laser_at as Vector2) - position
 	look = look.limit_length(60.0) / 60.0
 	for i in 2:

@@ -5,6 +5,7 @@ extends RefCounted
 const TOON := preload("res://assets/shaders/toon.gdshader")
 
 static var _toon: ShaderMaterial
+static var _shade: StandardMaterial3D
 
 var v := PackedVector3Array()
 var n := PackedVector3Array()
@@ -24,6 +25,27 @@ static func fresh_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = TOON
 	return m
+
+
+## Soft contact shadow: dark in the middle, gone at the rim.
+static func shade() -> StandardMaterial3D:
+	if _shade == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)])
+		var t := GradientTexture2D.new()
+		t.width = 128
+		t.height = 128
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.gradient = g
+		_shade = StandardMaterial3D.new()
+		_shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shade.albedo_color = Color(0.05, 0.03, 0.16, 0.62)
+		_shade.albedo_texture = t
+	return _shade
 
 
 func mesh() -> ArrayMesh:
@@ -176,6 +198,14 @@ func face(at: Vector3, a: Vector3, b: Vector3, nn: Vector3, color: Color) -> voi
 		c.append(color)
 		uv.append(Vector2.ZERO)
 	idx.append_array([s, s + 2, s + 1, s, s + 3, s + 2])
+
+
+## An upright panel that fades from one colour at the top to another at the bottom.
+func glow(at: Vector3, size: Vector2, top: Color, low: Color) -> void:
+	var s := v.size()
+	face(at, Vector3(size.x * 0.5, 0, 0), Vector3(0, size.y * 0.5, 0), Vector3(0, 0, 1), top)
+	c[s] = low
+	c[s + 1] = low
 
 
 func plate(x: float, y: float, w: float, h: float, z: float, color: Color) -> void:

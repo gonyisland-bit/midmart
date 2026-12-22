@@ -64,7 +64,7 @@ static func _build(id: String, k: Kit) -> Array:
 			var tri := Kit.rounded(PackedVector2Array([Vector2(-0.52, -0.33), Vector2(0.52, -0.33), Vector2(0, 0.66)]), 0.17)
 			k.slab(tri, 0.42, 0.12, Color(0.99, 0.98, 0.95))
 			k.box(Vector3(0, -0.14, 0), Vector3(0.66, 0.42, 0.48), 0.05, Color(0.12, 0.2, 0.16))
-			return [0.25, 0.23, 0.13]
+			return [0.25, 0.27, 0.12]
 		"chips":
 			var o := Color(1, 0.52, 0.13)
 			var rows := []
@@ -92,7 +92,7 @@ static func _build(id: String, k: Kit) -> Array:
 			var tri := Kit.rounded(PackedVector2Array([Vector2(-0.5, -0.36), Vector2(0.5, -0.36), Vector2(-0.5, 0.64)]), 0.08)
 			for l in [[-0.16, bread, 1.0], [-0.05, Color(0.45, 0.82, 0.32), 1.08], [0.04, Color(0.95, 0.35, 0.3), 1.04], [0.15, bread, 1.0]]:
 				k.slab(tri, 0.13, 0.04, l[1], Transform3D(Basis.from_scale(Vector3(l[2], l[2], 1)), Vector3(0, 0, l[0])))
-			return [0.22, 0.2, 0.1]
+			return [0.22, 0.27, 0.09]
 		"bento":
 			k.box(Vector3(0, 0.05, 0), Vector3(1.0, 0.86, 0.26), 0.12, Color(0.2, 0.14, 0.22))
 			k.box(Vector3(-0.22, 0.28, 0.1), Vector3(0.5, 0.32, 0.12), 0.08, WHITE)
@@ -108,7 +108,7 @@ static func _build(id: String, k: Kit) -> Array:
 				k.box(Vector3(q.x, q.y, 0.08), Vector3(0.19, 0.16, 0.06), 0.03, br.lightened(0.12))
 			k.box(Vector3(0, -0.02, 0), Vector3(0.6, 0.76, 0.2), 0.05, p)
 			k.box(Vector3(0, 0.36, 0), Vector3(0.62, 0.07, 0.21), 0.03, Color(0.85, 0.87, 0.95))
-			return [0.105, 0.23, 0.12]
+			return [0.105, 0.26, 0.12]
 		"water":
 			var w := Color(0.55, 0.88, 1)
 			var l := Color(0.15, 0.6, 0.95)
@@ -126,7 +126,7 @@ static func _build(id: String, k: Kit) -> Array:
 			for s in [Vector3(-0.42, 0.42, 0.16), Vector3(0.44, 0.24, 0.12), Vector3(0.26, 0.7, 0.1)]:   # twinkles
 				for q in 2:
 					k.slab(PackedVector2Array([Vector2(-0.13, 0), Vector2(0, -0.035), Vector2(0.13, 0), Vector2(0, 0.035)]), 0.04, 0.01, WHITE, Transform3D(Basis(Vector3.BACK, q * PI * 0.5), s))
-			return [0.25, 0.23, 0.13]
+			return [0.25, 0.27, 0.12]
 		"cola":
 			var brown := Color(0.36, 0.17, 0.14)
 			var red := Color(0.98, 0.3, 0.45)

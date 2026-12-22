@@ -80,7 +80,7 @@ func hit(p: Node2D) -> void:
 		earned += 20
 		main.world.customer.style += 1
 		main.fx.confetti()
-		main.fx.big_text(tr("%d연타!") % hits + " " + tr(CHEERS.pick_random()), 330, Color(1, 0.88, 0.42), 30)
+		main.fx.big_text(tr("%d연타!") % hits + " " + tr(CHEERS.pick_random()), 312, Color(1, 0.88, 0.42), 30)
 		SoundManager.play_line()
 
 
