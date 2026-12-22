@@ -4,7 +4,7 @@ extends Node3D
 
 const Kit := preload("res://scenes/world/kit.gd")
 const Goods := preload("res://scenes/world/goods.gd")
-const Bean := preload("res://scenes/world/bean.gd")
+const Person := preload("res://scenes/world/person.gd")
 const HALF := 0.364            # tan of half the view angle over 640 points
 const EYE := Vector3(0, 5.4, 8.2)
 const PITCH := -32.0
@@ -12,7 +12,7 @@ const SPOT := Vector3(0, -1.0, -1.9)
 const FLOOR_Y := -1.5
 
 var cam: Camera3D
-var customer: Bean
+var customer: Person
 var dancers := []
 var bag: MeshInstance3D
 var basket: MeshInstance3D
@@ -47,12 +47,12 @@ func _ready() -> void:
 	cam.make_current()
 	_build_store()
 	_build_party()
-	customer = Bean.new()
+	customer = Person.new()
 	customer.position = SPOT
 	customer.visible = false
 	add_child(customer)
 	for i in 5:
-		var d := Bean.new()
+		var d := Person.new()
 		d.as_shadow()
 		d.dress([6, 2, 1, 7, 3][i])
 		d.style = [0, 1, 4, 5, 3][i]
@@ -65,8 +65,13 @@ func _ready() -> void:
 	basket.visible = false
 	paw = _model(Goods.cat_paw(), Vector3.ZERO, Vector3.ZERO)
 	paw.visible = false
-	gun = _model(Goods.scanner(), Vector3.ZERO, Vector3.ZERO)
+	gun = _model(Goods.scanner("scanner"), Vector3.ZERO, Vector3.ZERO)
 	gun.scale = Vector3.ONE * 0.3
+
+
+## Swap the thing you scan with.
+func hold(skin: String) -> void:
+	gun.mesh = Goods.scanner(skin)
 
 
 func _model(m: Mesh, pos: Vector3, rot: Vector3) -> MeshInstance3D:
@@ -127,7 +132,7 @@ func _process(delta: float) -> void:
 	customer.look_at_y = clampf((eye.y - laser_at.y) / 200.0, -1.0, 1.0)
 	var show := maxf(party, crowd)
 	for i in dancers.size():
-		var d: Bean = dancers[i]
+		var d: Person = dancers[i]
 		d.visible = show > 0.02
 		d.pose = "dance" if party > 0.3 or crowd > 0.75 else "idle"
 		d.energy = 1.0
@@ -181,14 +186,14 @@ func _build_store() -> void:
 	var night := Color(0.2, 0.14, 0.42)
 	for u in 5:
 		var x := (u - 2) * 2.9
-		k.brick(Vector3(x, 0.85, -7.1), Vector3(2.7, 4.3, 0.2), Color(0.42, 0.62, 0.85))
-		k.brick(Vector3(x, 0.85, -7.04), Vector3(2.5, 4.1, 0.2), Color(0.24, 0.3, 0.58))
+		k.brick(Vector3(x, 0.85, -7.1), Vector3(2.7, 4.3, 0.2), Color(0.33, 0.36, 0.78))
+		k.brick(Vector3(x, 0.85, -7.04), Vector3(2.5, 4.1, 0.2), Color(0.19, 0.18, 0.5))
 		for row in 4:
 			var y := -1.05 + row * 1.0
-			k.brick(Vector3(x, y, -6.85), Vector3(2.55, 0.07, 0.4), Color(0.5, 0.55, 0.85))
+			k.brick(Vector3(x, y, -6.85), Vector3(2.55, 0.07, 0.4), Color(0.33, 0.36, 0.78))
 			var px := x - 1.12
 			for group in 3:   # the same product stands in threes, like in a real fridge
-				var col: Color = (goods[rng.randi() % goods.size()] as Color).lerp(night, 0.38)
+				var col: Color = (goods[rng.randi() % goods.size()] as Color).lerp(night, 0.55)
 				var h := rng.randf_range(0.42, 0.66)
 				var can := rng.randf() < 0.5
 				for q in 3:
@@ -200,12 +205,12 @@ func _build_store() -> void:
 						k.brick(Vector3(at_x, y + 0.04 + h * 0.45, -6.72), Vector3(0.12, h * 0.3, 0.02), col.lightened(0.35))
 					px += 0.245
 				px += 0.04
-	add_child(k.node(Kit.material(false)))
+	add_child(k.node(Kit.material()))
 	k = Kit.new()   # the counter: a tray with a rim
 	k.box(Vector3(0, -1.2, 2.2), Vector3(5.6, 2.4, 6.4), 0.12, Color(0.4, 0.3, 0.72))
-	k.box(Vector3(0, 0.05, -0.98), Vector3(5.7, 0.26, 0.24), 0.08, Color(0.64, 0.54, 0.98))
+	k.box(Vector3(0, 0.05, -0.98), Vector3(5.7, 0.26, 0.24), 0.08, Color(0.62, 0.58, 1.0))
 	for s in [-1.0, 1.0]:
-		k.box(Vector3(2.75 * s, 0.05, 2.2), Vector3(0.24, 0.26, 6.4), 0.08, Color(0.64, 0.54, 0.98))
+		k.box(Vector3(2.75 * s, 0.05, 2.2), Vector3(0.24, 0.26, 6.4), 0.08, Color(0.62, 0.58, 1.0))
 	add_child(k.node())
 	k = Kit.new()
 	k.brick(Vector3(0, 0.012, 2.1), Vector3(5.2, 0.02, 5.6), Color(0.33, 0.25, 0.6))
@@ -235,7 +240,7 @@ func _build_party() -> void:
 				k.uv.append(Vector2.ZERO)
 			k.idx.append_array([s, s + 1, s + 2, s, s + 2, s + 3])
 	k.brick(Vector3(0, 3.4, 0), Vector3(0.05, 5.6, 0.05), Color(0.7, 0.7, 0.8))
-	_ball = k.node(Kit.material(false))
+	_ball = k.node(Kit.material())
 	_ball.position = Vector3(0, 6, -3.2)
 	add_child(_ball)
 	_glow = MeshInstance3D.new()

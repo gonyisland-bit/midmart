@@ -26,7 +26,7 @@ func start() -> void:
 	main.world.party_to = 1.0
 	main.world.customer.style = [0, 1, 2, 3, 5].pick_random()
 	main.world.customer.pose = "dance"
-	main.world.customer.mood("open")
+	main.world.customer.mood("happy")
 	main.audio.party = true
 	main.stage.hush()
 	main.stage.caption("마구 두드려요!")

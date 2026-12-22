@@ -1,12 +1,10 @@
 extends RefCounted
-## Builds chunky toy meshes in code: smooth shapes with vertex colours, merged into one mesh so a
+## Builds low-poly toy meshes in code: chunky shapes with vertex colours, merged into one mesh so a
 ## whole product or a shelf is a single draw. Every shape is a "loft": rings of points joined up.
 
 const TOON := preload("res://assets/shaders/toon.gdshader")
-const OUTLINE := preload("res://assets/shaders/outline.gdshader")
 
 static var _toon: ShaderMaterial
-static var _toon_plain: ShaderMaterial
 
 var v := PackedVector3Array()
 var n := PackedVector3Array()
@@ -15,21 +13,16 @@ var uv := PackedVector2Array()
 var idx := PackedInt32Array()
 
 
-## The shared material; outline = with the dark line around the shape.
-static func material(outline := true) -> ShaderMaterial:
+## The material everything shares.
+static func material() -> ShaderMaterial:
 	if _toon == null:
 		_toon = fresh_material()
-		_toon_plain = ShaderMaterial.new()
-		_toon_plain.shader = TOON
-	return _toon if outline else _toon_plain
+	return _toon
 
 
 static func fresh_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = TOON
-	var o := ShaderMaterial.new()
-	o.shader = OUTLINE
-	m.next_pass = o
 	return m
 
 
@@ -109,7 +102,7 @@ func loft(rings: Array, cols: Array, xf := Transform3D.IDENTITY) -> void:
 
 
 ## Turned on a lathe around Y. profile = [[radius, y, colour], ...]
-func lathe(profile: Array, xf := Transform3D.IDENTITY, seg := 18) -> void:
+func lathe(profile: Array, xf := Transform3D.IDENTITY, seg := 10) -> void:
 	var rings := []
 	var cols := []
 	for p in profile:
@@ -122,10 +115,11 @@ func lathe(profile: Array, xf := Transform3D.IDENTITY, seg := 18) -> void:
 	loft(rings, cols, xf)
 
 
-func ball(at: Vector3, radius: Vector3, color: Color, seg := 14) -> void:
+func ball(at: Vector3, radius: Vector3, color: Color, seg := 8) -> void:
 	var prof := []
-	for i in 9:
-		var a := PI * (i + 0.02) / 8.04
+	var n := maxi(4, seg / 2)
+	for i in n + 1:
+		var a := PI * (i + 0.02) / (n + 0.04)
 		prof.append([sin(a), -cos(a), color])
 	lathe(prof, Transform3D(Basis.from_scale(radius), at), seg)
 
@@ -142,9 +136,9 @@ func slab(outline: PackedVector2Array, depth: float, bevel: float, color: Color,
 	var rings := []
 	var cols := []
 	for side in [-1.0, 1.0]:
-		var steps := range(5) if side < 0.0 else range(4, -1, -1)
+		var steps := range(3) if side < 0.0 else range(2, -1, -1)
 		for s in steps:
-			var a: float = PI * 0.5 * s / 4.0
+			var a: float = PI * 0.5 * s / 2.0
 			var k := 1.0 - bevel * (1.0 - sin(a)) / size
 			var r := PackedVector3Array()
 			for p in outline:
@@ -188,8 +182,8 @@ func plate(x: float, y: float, w: float, h: float, z: float, color: Color) -> vo
 	face(Vector3(x, y, z), Vector3(w * 0.5, 0, 0), Vector3(0, h * 0.5, 0), Vector3(0, 0, 1), color)
 
 
-## A bent pipe through some points (smiles, handles, glasses).
-func pipe(pts: Array, r: float, color: Color, xf := Transform3D.IDENTITY) -> void:
+## A bent pipe through some points (smiles, handles, glasses). r = one radius, or one for each point.
+func pipe(pts: Array, r: Variant, color: Color, xf := Transform3D.IDENTITY, seg := 6) -> void:
 	var rings := []
 	var cols := []
 	for i in pts.size():
@@ -197,9 +191,10 @@ func pipe(pts: Array, r: float, color: Color, xf := Transform3D.IDENTITY) -> voi
 		var side := d.cross(Vector3(0.01, 0.02, 1)).normalized()
 		var up := side.cross(d)
 		var ring := PackedVector3Array()
-		for j in 7:
-			var a := TAU * j / 7.0
-			ring.append(pts[i] + (side * cos(a) + up * sin(a)) * r)
+		var rad: float = r[i] if r is Array else r
+		for j in seg:
+			var a := TAU * j / seg
+			ring.append(pts[i] + (side * cos(a) + up * sin(a)) * rad)
 		rings.append(ring)
 		cols.append(color)
 	loft(rings, cols, xf)
@@ -226,7 +221,7 @@ static func rounded(poly: PackedVector2Array, rad: float) -> PackedVector2Array:
 		var a := (poly[i - 1] - p).normalized()
 		var b := (poly[(i + 1) % poly.size()] - p).normalized()
 		var cut := rad / tan(a.angle_to(b) * 0.5 if a.angle_to(b) > 0 else -a.angle_to(b) * 0.5)
-		for s in 6:
-			var t := s / 5.0
+		for s in 3:
+			var t := s / 2.0
 			out.append((p + a * cut).lerp(p, t).lerp(p.lerp(p + b * cut, t), t))
 	return out

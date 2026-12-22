@@ -1,6 +1,6 @@
 extends Node
 ## Test player: godot --path . -- --bot [--nights=7] [--from=1] [--speed=450] [--delay=0.8]
-##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--nopoke] [--fast=1] [--shots=DIR]
+##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--nopoke] [--fast=1] [--gun=banana] [--shots=DIR]
 ## Draws a nearest-first line at a finger speed (px/s). --tap pokes barcodes one by one instead,
 ## --careless ignores the phone and the cat. --fast runs the clock faster. Goes on after a failure.
 
@@ -50,13 +50,17 @@ func _ready() -> void:
 			"--tap": tap = true
 			"--careless": careless = true
 			"--nopoke": nopoke = true
+			"--gun": main.save["gun"] = v
 	Engine.time_scale = fast
 	main.save["opening_seen"] = true
 	main.save["unlocked"] = 9
 	await get_tree().create_timer(0.8).timeout
 	if main.shots_dir != "":
 		await snap("00_title")
-		for m in [["01_menu", main.frontend.show_menu], ["02_shop", main.frontend.show_shop], ["03_settings", main.frontend.show_settings]]:
+		for n in [1, 3]:   # a half-filled book to look at
+			for visit in main.D.STORY[n]:
+				main.SaveFile.meet(main.save, visit[0], true, n)
+		for m in [["01_menu", main.frontend.show_menu], ["02_shop", main.frontend.show_shop], ["03_settings", main.frontend.show_settings], ["04_book", main.frontend.show_book], ["05_person", main.frontend.show_person.bind(0)]]:
 			m[1].call()
 			await get_tree().create_timer(0.6).timeout
 			await snap(m[0])

@@ -2,12 +2,14 @@ extends RefCounted
 ## The save: a small JSON file. Knows how to bring older saves up to date.
 
 const VERSION := 2
+const D := preload("res://scenes/shift_data.gd")
 
 
 static func fresh() -> Dictionary:
 	return {"version": VERSION, "unlocked": 1, "stars": {}, "best": {}, "opening_seen": false, "haptics": true, "wallet": 0,
 		"vol_music": 1.0, "vol_sfx": 1.0, "shake": true, "endless_best": 0,
-		"owned": ["red", "beep"], "laser": "red", "voice": "beep",
+		"owned": ["red", "beep", "scanner"], "laser": "red", "voice": "beep", "gun": "scanner",
+		"met": {}, "book_new": false,   # customer book: look -> {n: visits, one: one-line beeps, story: [nights]}
 		"daily_date": "", "daily_best": 0, "daily_days": 0}
 
 
@@ -28,6 +30,37 @@ static func read(path: String, save: Dictionary) -> void:
 		d["version"] = VERSION
 	for k in d:
 		save[k] = d[k]
+	if not save["owned"].has("scanner"):
+		save["owned"].append("scanner")
+	if not d.has("met"):   # nights passed before there was a book: those customers have been here
+		for n in save["stars"]:
+			if int(save["stars"][n]) > 0:
+				for visit in D.STORY[int(n)]:
+					meet(save, visit[0], false, int(n))
+				if int(n) == D.GHOST_NIGHT:
+					meet(save, 8, false, int(n))
+
+
+## Write a served customer into the book. Returns "new", "secret" or "".
+static func meet(save: Dictionary, look: int, one_line: bool, story_night := 0) -> String:
+	var key := str(look)
+	var news := "" if save["met"].has(key) else "new"
+	var m: Dictionary = save["met"].get_or_add(key, {"n": 0, "one": 0, "story": []})
+	m["n"] = int(m["n"]) + 1
+	if one_line:
+		m["one"] = int(m["one"]) + 1
+		if int(m["one"]) == need(look):
+			news = "secret"
+	if story_night > 0 and not m["story"].any(func(x): return int(x) == story_night):
+		m["story"].append(story_night)
+	if news != "":
+		save["book_new"] = true
+	return news
+
+
+## One-line beeps it takes to hear the secret.
+static func need(look: int) -> int:
+	return int(D.BOOK[look].get("need", D.SECRET_AT))
 
 
 static func write(path: String, save: Dictionary) -> void:

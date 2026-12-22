@@ -224,22 +224,22 @@ func mood(m: String) -> void:
 	match m:
 		"normal":
 			c.pose = "idle"
-			c.mood("smile")
+			c.mood("soft")
 			c.anger(0.0)
 		"happy":
 			c.pose = "happy"
-			c.mood("open")
+			c.mood("happy")
 			c.anger(0.0)
 		"wait":   # running out of patience
 			c.pose = "idle"
-			c.mood("frown")
+			c.mood("angry")
 		"angry":
 			c.pose = "angry"
-			c.mood("frown")
+			c.mood("angry")
 			c.anger(1.0)
 		"shield":
 			c.pose = "shield"
-			c.mood("flat")
+			c.mood("calm")
 
 
 ## The bubble stays until hush(): story lines need time to be read.

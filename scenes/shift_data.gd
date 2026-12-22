@@ -27,7 +27,7 @@ const NIGHTS := [
 	{"title": "단골의 밤", "fever": 40, "icon": "phone", "mix": ["flood"], "customers": 9, "items": Vector2i(3, 5), "phone": 0.45, "pair": 0.0, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 1.0, "goals": [650, 1200, 1900],
 		"new": "phone", "tag": "NEW! 손님 휴대폰", "tune": [4, 7, 9, 12, 16, 14, 19, 24],
 		"note": "가끔 휴대폰까지 같이 쏟는 손님이 있어. 그건 찍으면 안 돼. 살짝 돌아가.",
-		"after": "단골들이 새 알바 칭찬하더라. 팁 모이면 가게 상점에서 레이저 색도 바꿔 봐."},
+		"after": "단골들이 새 알바 칭찬하더라. 팁 모이면 가게 상점에서 스캐너도 바꿔 봐."},
 	{"title": "비 오는 밤", "fever": 46, "icon": "pair", "mix": ["flood", "shape"], "customers": 10, "items": Vector2i(4, 5), "phone": 0.25, "pair": 0.65, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 0.88, "goals": [700, 1250, 2000],
 		"new": "pair", "tag": "NEW! 1+1 상품", "tune": [9, 12, 16, 14, 19, 16, 21, 24],
 		"note": "비 오는 날은 1+1 행사야. 노란 딱지 붙은 둘을 바로 이어서 찍으면 손님이 팁을 더 줘.",
@@ -110,6 +110,19 @@ const REGULARS := [
 			6: ["그 친구는 매일 4시 44분에 가게 문을 열었지. 마지막 날까지", "오늘은 고양이 간식 내가 사 가지"],
 			7: ["오늘은 그 친구가 올 거야. 평소처럼 잘 대해 줘", "고맙네, 젊은이"]}},
 ]
+## The customer book: everyone you can meet, by look. secret opens after "need" one-line beeps.
+const SECRET_AT := 5
+const BOOK := [
+	{"look": 0, "secret": "사무실은 너무 조용해요. 사실 캔커피보다 알바님 '삑' 소리 들으러 와요."},
+	{"look": 1, "secret": "쏟는 건 실수가 아니에요. 우르르 소리가 좋아서 일부러 그래요."},
+	{"look": 2, "secret": "굴러가는 물건 잡기 시합을 해요. 상대는 바닥인데, 아직 한 번도 못 이겼어요."},
+	{"look": 3, "secret": "이 가게를 그린 그림 제목은 '삑'이에요. 상금 타면 반은 바코드 몫이에요."},
+	{"look": 4, "secret": "병원 서랍에 여기 영수증을 모아요. 힘든 날 한 장씩 꺼내 봐요."},
+	{"look": 5, "secret": "그 친구 가게에서 처음 산 게 우유 한 병이었지. 그래서 지금도 우유를 사."},
+	{"look": 6, "name": "비니 손님", "habit": "밤 산책 중", "secret": "가방 안에 우산이 세 개 있어요. 셋 다 비 오는 날 이 가게에서 샀어요."},
+	{"look": 7, "name": "헤드폰 손님", "habit": "늘 뭔가 듣는 중", "secret": "이 헤드폰, 음악은 안 나와요. 알바님이 찍는 소리를 듣고 있거든요."},
+	{"look": 8, "name": "4시 44분 손님", "habit": "일곱 번째 밤에만", "need": 1, "secret": "가게를 닫던 날 마지막 손님에게 거스름돈을 못 줬대요. 그 손님이 박 할아버지였어요."},
+]
 ## Story visits: night -> [[regular index, position as fraction of the night], ...]
 const STORY := {
 	1: [[0, 0.15], [2, 0.45], [5, 0.75]],
@@ -129,12 +142,17 @@ const LINES_HAPPY := ["감사합니다~", "수고하세요!", "와, 빠르시네
 const LINES_ANGRY := ["아 너무 느려요!", "됐어요, 그냥 갈게요", "시간 없는데..."]
 
 ## The shop sells looks and sounds, not power: every night stays a fair test.
+const SLOTS := [["gun", "스캐너"], ["laser", "레이저 색"], ["voice", "삑 소리"]]
 const SHOP := [
 	{"slot": "laser", "id": "red", "name": "빨강", "desc": "처음 받은 스캐너", "cost": 0},
 	{"slot": "laser", "id": "mint", "name": "민트", "desc": "시원한 바다색", "cost": 1200},
 	{"slot": "laser", "id": "violet", "name": "보라", "desc": "네온사인 색", "cost": 2500},
 	{"slot": "laser", "id": "rainbow", "name": "무지개", "desc": "이을 때마다 색이 바뀜", "cost": 5000},
-	{"slot": "voice", "id": "beep", "icon": "scanner", "name": "기본 삑", "desc": "편의점 그 소리", "cost": 0},
+	{"slot": "gun", "id": "scanner", "icon": "scanner", "name": "기본", "desc": "처음 받은 스캐너", "cost": 0},
+	{"slot": "gun", "id": "banana", "icon": "banana", "name": "바나나", "desc": "잘 익었어요", "cost": 1500},
+	{"slot": "gun", "id": "fish", "icon": "fish", "name": "생선", "desc": "고양이가 노려요", "cost": 3000},
+	{"slot": "gun", "id": "squirt", "icon": "squirt", "name": "물총", "desc": "물은 안 나와요", "cost": 4500},
+	{"slot": "voice", "id": "beep", "icon": "milk", "name": "기본 삑", "desc": "편의점 그 소리", "cost": 0},
 	{"slot": "voice", "id": "chip", "icon": "console", "name": "오락기", "desc": "동글동글한 전자음", "cost": 800},
 	{"slot": "voice", "id": "box", "icon": "musicbox", "name": "오르골", "desc": "맑고 길게 울림", "cost": 1800},
 	{"slot": "voice", "id": "meow", "icon": "cat", "name": "야옹", "desc": "고양이가 대신 삑", "cost": 3500},

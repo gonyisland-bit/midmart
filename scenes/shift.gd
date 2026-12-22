@@ -80,6 +80,7 @@ var fx: Node2D
 var guide: Node2D
 var card: Node2D
 
+var look: int = 0               # who is at the counter
 var bot: bool = false          # -- --bot (see game/bot.gd)
 var shots_dir: String = ""
 
@@ -193,6 +194,7 @@ func start_night(n: int) -> void:
 	stage.reset_tips()
 	stage.show_play(true)
 	laser.style = str(save["laser"])
+	world.hold(str(save["gun"]))
 	laser.enabled = true
 	schedule = Orders.schedule(night, int(_cfg()["customers"]))
 	SoundManager.play_chime()
@@ -289,7 +291,7 @@ func _next_customer() -> void:
 	tappy = order["flood"] or order["basket"]
 	tutorial = night == 1 and cust_index == 1
 	_update_hud()
-	var look: int = order["reg"].get("look", order["who"].get("look", 6))
+	look = order["reg"].get("look", order["who"].get("look", 6))
 	await stage.customer_in(look, order["ghost"]).finished
 	if my != run_id:
 		return
@@ -503,10 +505,20 @@ func _paid() -> void:
 	if note != "":
 		fx.big_text(note, 330, Color(1, 0.88, 0.42), 44 if streak < 2 else 38)
 	fx.float_text(Vector2(180, 392), "팁 +$%d%s" % [total, "  (빨라요!)" if left > 0.7 else ""], Color(1, 0.9, 0.5), 18)
+	var night_story: int = night if order["ghost"] or order["who"]["kind"] == "story" else 0
+	match SaveFile.meet(save, 8 if order["ghost"] else look, one, night_story):
+		"new": _book_news("도감에 새 손님!")
+		"secret": _book_news("숨은 이야기 발견!")
 	spill.clear_leftovers()
 	_mood_up()
 	_update_hud()
 	_goodbye(true)
+
+
+func _book_news(text: String) -> void:
+	save_game()
+	await get_tree().create_timer(0.55).timeout   # after the tip has been read
+	fx.float_text(Vector2(180, 430), "♥ " + text, Color(1, 0.62, 0.78), 20)
 
 
 func _goodbye(happy: bool) -> void:

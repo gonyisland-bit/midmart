@@ -16,9 +16,6 @@ static func mesh(id: String) -> ArrayMesh:
 	if not _mesh.has(id):
 		var k := Kit.new()
 		face_at[id] = _build(id, k)
-		var f: Array = face_at[id]
-		for s in [-1.0, 1.0]:
-			k.ball(Vector3(f[2] * s, f[1], f[0]), Vector3(0.115, 0.125, 0.07), WHITE, 12)
 		_mesh[id] = k.mesh()
 	return _mesh[id]
 
@@ -41,10 +38,16 @@ static func sticker(seed_value: int, scanned: bool) -> ArrayMesh:
 	return _sticker[key]
 
 
+## A black dot with a spark.
+static func _eye(k: Kit, at: Vector3, r: float) -> void:
+	k.ball(at, Vector3(r, r * 1.32, r * 0.5), INK, 12)
+	k.ball(at + Vector3(-0.3, 0.5, 0.42) * r, Vector3(0.33, 0.38, 0.2) * r, WHITE, 6)
+
+
 static func pupils() -> ArrayMesh:
 	if _pupils == null:
 		var k := Kit.new()
-		k.ball(Vector3.ZERO, Vector3(0.058, 0.064, 0.03), INK, 10)
+		_eye(k, Vector3.ZERO, 0.07)
 		_pupils = k.mesh()
 	return _pupils
 
@@ -124,18 +127,49 @@ static func _build(id: String, k: Kit) -> Array:
 	return [0.2, 0.2, 0.1]
 
 
-static func scanner() -> ArrayMesh:
+## The thing you scan with, seen from above and behind: only the top half shows. Beam leaves at y 0.6.
+static func scanner(skin: String) -> ArrayMesh:
 	var k := Kit.new()
-	var shell := Color(0.95, 0.9, 0.84)
-	var blue := Color(0.36, 0.45, 0.85)
-	k.box(Vector3(0, 0, 0), Vector3(1.5, 0.95, 0.6), 0.28, shell)
-	k.box(Vector3(0, 0.38, 0.0), Vector3(1.62, 0.34, 0.72), 0.14, blue)
-	k.box(Vector3(0, 0.52, 0.0), Vector3(1.2, 0.16, 0.5), 0.07, Color(0.2, 0.05, 0.12))
-	k.box(Vector3(0, -1.2, -0.1), Vector3(0.86, 2.0, 0.55), 0.26, shell)
-	k.box(Vector3(0, -0.12, 0.3), Vector3(0.5, 0.2, 0.12), 0.09, Color(1, 0.15, 0.25))
-	for s in [-1.0, 1.0]:
-		k.ball(Vector3(0.36 * s, 0.13, 0.3), Vector3(0.15, 0.16, 0.08), WHITE)
-		k.ball(Vector3(0.36 * s, 0.17, 0.37), Vector3(0.075, 0.08, 0.03), INK)
+	match skin:
+		"banana":
+			var yellow := Color(1, 0.84, 0.25)
+			k.pipe([Vector3(0.02, 0.36, 0), Vector3(0.06, 0.1, 0), Vector3(0.12, -0.3, 0), Vector3(0.1, -0.8, 0), Vector3(-0.05, -1.4, 0), Vector3(-0.35, -2.0, 0)],
+				[0.2, 0.4, 0.55, 0.58, 0.5, 0.2], yellow)
+			k.pipe([Vector3(0.0, 0.68, 0), Vector3(0.0, 0.5, 0), Vector3(0.02, 0.3, 0)], [0.13, 0.13, 0.2], Color(0.42, 0.28, 0.16))
+			for s in [-1.0, 1.0]:
+				_eye(k, Vector3(0.1 + 0.23 * s, -0.1, 0.5), 0.085)
+			k.pipe(Kit.arc(Vector3(0.1, -0.24, 0.54), Vector2(0.14, 0.1), 200, 340, 5), 0.032, Color(0.42, 0.2, 0.12))
+		"fish":
+			var blue := Color(0.45, 0.62, 0.82)
+			k.pipe([Vector3(0, 0.55, 0), Vector3(0, 0.25, 0), Vector3(0, -0.3, 0), Vector3(0, -0.9, 0), Vector3(0, -1.6, 0), Vector3(0, -2.0, 0)],
+				[0.32, 0.46, 0.6, 0.55, 0.28, 0.16], blue, Transform3D.IDENTITY, 8)
+			k.pipe([Vector3(0, 0.05, 0.12), Vector3(0, -0.4, 0.22), Vector3(0, -1.1, 0.14)], [0.3, 0.46, 0.3], Color(0.86, 0.92, 0.97), Transform3D.IDENTITY, 8)
+			k.pipe(Kit.arc(Vector3.ZERO, Vector2(0.33, 0.33), 0, 360, 8), 0.09, Color(0.95, 0.55, 0.6), Transform3D(Basis.from_euler(Vector3(PI * 0.5, 0, 0)), Vector3(0, 0.56, 0)))
+			k.ball(Vector3(0, 0.5, 0), Vector3(0.27, 0.08, 0.27), Color(0.35, 0.1, 0.2))
+			for s in [-1.0, 1.0]:
+				k.ball(Vector3(0.4 * s, 0.12, 0.3), Vector3(0.19, 0.2, 0.13), WHITE)
+				_eye(k, Vector3(0.43 * s, 0.12, 0.42), 0.08)
+				k.slab(PackedVector2Array([Vector2(0.45 * s, -0.4), Vector2(1.05 * s, -0.75), Vector2(0.5 * s, -0.85)]), 0.1, 0.02, blue.darkened(0.2))
+		"squirt":
+			var orange := Color(1, 0.55, 0.2)
+			var cyan := Color(0.3, 0.82, 0.95)
+			k.box(Vector3(0, 0.46, 0), Vector3(0.36, 0.34, 0.36), 0.08, Color(1, 0.3, 0.4))
+			k.box(Vector3(0, 0.12, 0), Vector3(0.62, 0.5, 0.5), 0.14, orange)
+			k.box(Vector3(0, -0.62, 0), Vector3(1.05, 1.15, 0.6), 0.22, orange)
+			k.box(Vector3(0, -1.6, -0.1), Vector3(0.7, 1.4, 0.5), 0.2, orange.darkened(0.12))
+			for s in [-1.0, 1.0]:
+				k.ball(Vector3(0.62 * s, -0.45, 0.02), Vector3(0.32, 0.55, 0.36), cyan)
+				_eye(k, Vector3(0.24 * s, -0.3, 0.32), 0.085)
+			k.box(Vector3(0, -0.52, 0.32), Vector3(0.3, 0.1, 0.08), 0.04, Color(1, 0.95, 0.6))
+		_:
+			var shell := Color(0.95, 0.9, 0.84)
+			k.box(Vector3(0, 0, 0), Vector3(1.5, 0.95, 0.6), 0.28, shell)
+			k.box(Vector3(0, 0.38, 0.0), Vector3(1.62, 0.34, 0.72), 0.14, Color(0.36, 0.45, 0.85))
+			k.box(Vector3(0, 0.52, 0.0), Vector3(1.2, 0.16, 0.5), 0.07, Color(0.2, 0.05, 0.12))
+			k.box(Vector3(0, -1.2, -0.1), Vector3(0.86, 2.0, 0.55), 0.26, shell)
+			k.box(Vector3(0, -0.12, 0.3), Vector3(0.5, 0.2, 0.12), 0.09, Color(1, 0.15, 0.25))
+			for s in [-1.0, 1.0]:
+				_eye(k, Vector3(0.36 * s, 0.1, 0.31), 0.085)
 	return k.mesh()
 
 
@@ -149,8 +183,7 @@ static func bag(full: bool) -> ArrayMesh:
 		k.box(Vector3(0.18, 1.0, 0), Vector3(0.28, 0.4, 0.12), 0.05, Color(1, 0.52, 0.13), Vector3(0, 0, -0.3))
 	k.pipe(Kit.arc(Vector3(0, 0.42, 0.26), Vector2(0.16, 0.12), 200, 340), 0.035, INK)
 	for s in [-1.0, 1.0]:
-		k.ball(Vector3(0.16 * s, 0.6, 0.26), Vector3(0.09, 0.1, 0.05), WHITE)
-		k.ball(Vector3(0.16 * s, 0.6, 0.31), Vector3(0.045, 0.05, 0.02), INK)
+		_eye(k, Vector3(0.16 * s, 0.6, 0.26), 0.055)
 	return k.mesh()
 
 
@@ -167,10 +200,9 @@ static func basket() -> ArrayMesh:
 		rings.append(ring)
 		cols.append(l[3])
 	k.loft(rings, cols)
-	k.pipe(Kit.arc(Vector3(0, 0.7, 0), Vector2(0.74, 0.6), 0, 180, 12), 0.05, WHITE)
+	k.pipe(Kit.arc(Vector3(0, 0.7, 0), Vector2(0.74, 0.6), 0, 180, 8), 0.05, WHITE)
 	for s in [-1.0, 1.0]:
-		k.ball(Vector3(0.24 * s, 0.38, 0.47), Vector3(0.13, 0.14, 0.07), WHITE)
-		k.ball(Vector3(0.24 * s, 0.36, 0.53), Vector3(0.065, 0.07, 0.03), INK)
+		_eye(k, Vector3(0.24 * s, 0.38, 0.47), 0.08)
 	k.ball(Vector3(0, 0.2, 0.44), Vector3(0.08, 0.06, 0.05), INK)
 	return k.mesh()
 

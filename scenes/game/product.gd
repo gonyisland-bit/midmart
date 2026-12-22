@@ -60,15 +60,15 @@ func _ready() -> void:
 	for s in [-1.0, 1.0]:
 		var p := MeshInstance3D.new()
 		p.mesh = Goods.pupils()
-		p.material_override = Kit.material(false)
-		p.position = Vector3(f[2] * s, f[1], f[0] + 0.06)
+		p.material_override = Kit.material()
+		p.position = Vector3(f[2] * s, f[1], f[0] + 0.02)
 		_model.add_child(p)
 		_pupils.append(p)
 	if not bad:
 		_code_id = absi(hash(kind["id"])) + int(home.x)
 		_code = MeshInstance3D.new()
 		_code.mesh = Goods.sticker(_code_id, false)
-		_code.material_override = Kit.material(false)
+		_code.material_override = Kit.material()
 		_code.position.z = f[0] + 0.025
 		_model.add_child(_code)
 	if pair >= 0:
@@ -172,7 +172,7 @@ func _update() -> void:
 	look = look.limit_length(60.0) / 60.0
 	for i in 2:
 		var f: Array = Goods.face_at["phone" if bad else kind["id"]]
-		_pupils[i].position = Vector3(f[2] * (i * 2 - 1) + look.x * 0.045, f[1] - look.y * 0.045, f[0] + 0.06)
+		_pupils[i].position = Vector3(f[2] * (i * 2 - 1) + look.x * 0.045, f[1] - look.y * 0.045, f[0] + 0.02)
 
 
 ## Beep! It jumps for joy and dives into the bag by itself.

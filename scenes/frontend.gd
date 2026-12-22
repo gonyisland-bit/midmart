@@ -10,6 +10,7 @@ const OPENING := [
 	["res://assets/opening_2.png", "사장님은 쪽지 한 장만 남기고 퇴근했다.\n\"밤엔 가끔 이상한 손님이 와. 계산만 잘해.\""],
 	["res://assets/opening_3.png", "그리고... 이 가게엔\n고양이가 한 마리 있었다."],
 ]
+const SaveFile := preload("res://scenes/save_file.gd")
 const NIGHT_COLORS := [Color(1, 0.86, 0.45), Color(1, 0.62, 0.78), Color(0.62, 0.9, 0.72), Color(0.55, 0.8, 1), Color(0.8, 0.72, 1), Color(1, 0.72, 0.45), Color(0.6, 0.92, 0.95)]
 
 var main: Node2D
@@ -58,11 +59,11 @@ func _process(delta: float) -> void:
 		if _dance_t <= 0.0:   # a new dancer every few bars
 			_dance_t = 4.0
 			var c: Node3D = main.world.customer
-			c.dress(randi() % 8)
+			c.dress([0, 1, 2, 3, 4, 5, 6, 7, c.CLERK].pick_random())
 			c.position = main.world.SPOT
 			c.visible = true
 			c.pose = "dance"
-			c.mood("open")
+			c.mood("happy")
 			c.style = [0, 1, 3, 5].pick_random()
 
 
@@ -230,8 +231,8 @@ func _finish_opening() -> void:
 
 # ---------------------------------------------------------------- pages
 
-## A cream sheet with a title tab and the wallet, sized to its content and centred.
-func _open_page(title: String, build: Callable) -> void:
+## A cream sheet with a title tab and the wallet (or something else in the corner), sized to its content and centred.
+func _open_page(title: String, build: Callable, corner := "") -> void:
 	_base(0.62, false)
 	mode = "menu"
 	var p := PanelContainer.new()
@@ -249,7 +250,7 @@ func _open_page(title: String, build: Callable) -> void:
 	head.add_child(t)
 	var purse := PanelContainer.new()
 	purse.add_theme_stylebox_override("panel", Style.box(Style.INK, 12, 6, 0))
-	purse.add_child(Style.label(" $%d " % int(main.save["wallet"]), 15, Style.GOLD))
+	purse.add_child(Style.label(" $%d " % int(main.save["wallet"]) if corner == "" else " %s " % corner, 15, Style.GOLD))
 	head.add_child(purse)
 	build.call(box)
 	p.modulate.a = 0.0
@@ -326,20 +327,22 @@ func show_menu() -> void:
 		e.pressed.connect(func(): _go_night(main.ENDLESS_NIGHT))
 		g.add_child(e)
 		var row := _grid(box, 4)
-		for q in [["bag", "상점", show_shop, Style.PINK], ["gear", "설정", show_settings, Style.CYAN], ["comic", "오프닝", show_opening, Style.GOLD], ["disco", "타이틀", show_title, Color(0.75, 0.65, 1)]]:
+		for q in [["bag", "상점", show_shop, Style.PINK], ["book", "손님 도감", show_book, Style.GOLD], ["gear", "설정", show_settings, Style.CYAN], ["disco", "타이틀", show_title, Color(0.75, 0.65, 1)]]:
 			var b := _tile(q[0], q[1], "", q[3], Vector2(76, 78 if tall else 70), 40.0 if tall else 34.0)
 			b.pressed.connect(func():
 				SoundManager.play_ui_click()
 				q[2].call())
+			if q[0] == "book" and bool(main.save["book_new"]):
+				_badge(b, "NEW", 40)
 			row.add_child(b)
 	)
 
 
-func _badge(b: Control, text: String) -> void:
+func _badge(b: Control, text: String, x := 62.0) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Style.box(Color(1, 0.25, 0.4), 9, 4, 3))
 	p.add_child(Style.label(text, 11, Color.WHITE))
-	p.position = Vector2(62, -7)
+	p.position = Vector2(x, -7)
 	p.rotation = 0.14
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(p)
@@ -374,24 +377,25 @@ func _beam_art(id: String, h: float) -> Control:
 	return c
 
 
-## Laser colours and beep sounds. Tap to buy (you hear it at once), tap again to use.
+## Scanners, laser colours and beeps. Tap to buy (you hear it at once), tap again to use.
 func show_shop() -> void:
 	_open_page("상점", func(box: VBoxContainer):
-		for slot in ["laser", "voice"]:
-			var h := Style.label("레이저 색" if slot == "laser" else "삑 소리", 15, Style.SOFT)
+		for sl in main.D.SLOTS:
+			var slot: String = sl[0]
+			var h := Style.label(sl[1], 15, Style.SOFT)
 			h.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			box.add_child(h)
-			var g := _grid(box, 2)
+			var g := _grid(box, 4)
 			for u in main.D.SHOP.filter(func(x): return x["slot"] == slot):
 				var id: String = u["id"]
 				var owned: bool = main.save["owned"].has(id)
 				var used: bool = str(main.save[slot]) == id
 				var poor: bool = not owned and int(main.save["wallet"]) < int(u["cost"])
-				var b := _tile(_beam_art(id, 52.0) if slot == "laser" else u["icon"], u["name"], "쓰는 중" if used else ("눌러서 쓰기" if owned else "$%d" % u["cost"]),
-					Style.GOLD if used else (Color(0.8, 0.95, 0.85) if owned else (Color(0.86, 0.83, 0.92) if poor else Color(1, 0.8, 0.88))), Vector2(158, 104), 52.0)
+				var b := _tile(_beam_art(id, 56.0) if slot == "laser" else u["icon"], u["name"], "쓰는 중" if used else ("쓰기" if owned else "$%d" % u["cost"]),
+					Style.GOLD if used else (Color(0.8, 0.95, 0.85) if owned else (Color(0.86, 0.83, 0.92) if poor else Color(1, 0.8, 0.88))), Vector2(77, 108), 56.0)
 				b.pressed.connect(func(): _shop_tap(u, owned, poor))
 				g.add_child(b)
-		_back(box)
+		_back(box, show_menu)
 	)
 
 
@@ -402,21 +406,106 @@ func _shop_tap(u: Dictionary, owned: bool, poor: bool) -> void:
 		for k in [9, 12, 16, 21]:
 			get_tree().create_timer((k - 9) * 0.03).timeout.connect(SoundManager.play_note.bind(k, id))
 	if poor:
-		if slot == "laser":
+		if slot != "voice":
 			SoundManager.play_misread()
 		return
 	if not owned:
 		main.save["wallet"] = int(main.save["wallet"]) - int(u["cost"])
 		main.save["owned"].append(id)
 		SoundManager.play_buy()
-	elif slot == "laser":
+	elif slot != "voice":
 		SoundManager.play_ui_click()
 	main.save[slot] = id
 	main.save_game()
 	show_shop()
 
 
-func _back(box: VBoxContainer) -> void:
+## Everyone who has been to the shop. Strangers are shadows until you have served them once.
+func show_book() -> void:
+	main.save["book_new"] = false
+	var met: Dictionary = main.save["met"]
+	_open_page("손님 도감", func(box: VBoxContainer):
+		var g := _grid(box, 3)
+		for p in main.D.BOOK:
+			var look: int = p["look"]
+			var known := met.has(str(look))
+			var one: int = int(met[str(look)]["one"]) if known else 0
+			var art := Style.icon("face_%d" % look, 86)
+			if not known:
+				art.modulate = Color(0.16, 0.1, 0.3, 0.55)
+			var b := _tile(art, _person(look)["name"] if known else "???", "한 줄 삑 %d번" % one if known else "아직 못 만남",
+				(Style.GOLD if one >= SaveFile.need(look) else Color(0.75, 0.9, 1)) if known else Color(0.86, 0.83, 0.92), Vector2(104, 134), 86)
+			b.pressed.connect(func():
+				if known:
+					SoundManager.play_ui_click()
+					show_person(look)
+				else:
+					SoundManager.play_misread())
+			g.add_child(b)
+		_back(box, show_menu)
+	, "%d / %d" % [met.size(), main.D.BOOK.size()])
+
+
+## Name and habit: regulars bring their own, the others have them in the book.
+func _person(look: int) -> Dictionary:
+	return main.D.REGULARS[look] if look < main.D.REGULARS.size() else main.D.BOOK[look]
+
+
+## One customer: picture, hearts towards the secret, and what they have told you so far.
+func show_person(look: int) -> void:
+	var m: Dictionary = main.save["met"][str(look)]
+	var need: int = SaveFile.need(look)
+	var one := int(m["one"])
+	var who := _person(look)
+	_open_page(who["name"], func(box: VBoxContainer):
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 10)
+		box.add_child(top)
+		var frame := PanelContainer.new()
+		frame.add_theme_stylebox_override("panel", Style.box(Color(0.75, 0.9, 1), 14, 4, 3))
+		frame.add_child(Style.icon("face_%d" % look, 118))
+		top.add_child(frame)
+		var side := VBoxContainer.new()
+		side.alignment = BoxContainer.ALIGNMENT_CENTER
+		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(side)
+		side.add_child(Style.label(who["habit"], 14, Color(0.88, 0.14, 0.5)))
+		side.add_child(Style.label("만남 %d번" % int(m["n"]), 13))
+		side.add_child(Style.label("한 줄 삑 %d번" % one, 13))
+		var hearts := HBoxContainer.new()
+		hearts.alignment = BoxContainer.ALIGNMENT_CENTER
+		side.add_child(hearts)
+		for i in need:
+			hearts.add_child(Style.label("♥", 22, Style.PINK if i < one else Color(0.8, 0.76, 0.86)))
+		var tale: Dictionary = who.get("story", {main.D.GHOST_NIGHT: main.D.GHOST_LINES} if look == 8 else {})
+		for n in tale:
+			var heard: bool = m["story"].any(func(x): return int(x) == n)
+			box.add_child(_note("%d번째 밤" % n, "\n".join(tale[n]) if heard else "이 밤에 만나면 들을 수 있어요", Color.WHITE if heard else Color(0.9, 0.87, 0.93), heard))
+		if one >= need:
+			box.add_child(_note("♥ 숨은 이야기", main.D.BOOK[look]["secret"], Style.GOLD, true))
+		else:
+			box.add_child(_note("♥ 숨은 이야기", "한 줄 삑 %d번 더!" % (need - one), Color(0.9, 0.87, 0.93), false))
+		_back(box, show_book)
+	, "♥ %d" % one)
+
+
+## A slip of paper with a small heading.
+func _note(head: String, text: String, col: Color, open: bool) -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Style.box(col, 10, 7, 2))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	p.add_child(v)
+	for r in [[head, 11, Style.SOFT], [text, 13, Style.INK if open else Style.SOFT]]:
+		var l := Style.label(r[0], r[1], r[2])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 306
+		v.add_child(l)
+	return p
+
+
+func _back(box: VBoxContainer, where: Callable) -> void:
 	var b := Button.new()
 	b.text = "돌아가기"
 	b.custom_minimum_size = Vector2(0, 46)
@@ -424,7 +513,7 @@ func _back(box: VBoxContainer) -> void:
 	Style.paint(b, Style.CYAN)
 	b.pressed.connect(func():
 		SoundManager.play_ui_click()
-		show_menu())
+		where.call())
 	box.add_child(b)
 
 
@@ -434,7 +523,13 @@ func show_settings() -> void:
 			box.add_child(_steps(r[0], r[1]))
 		box.add_child(_switch("진동", func(): return SoundManager.haptics_enabled, func(v): SoundManager.haptics_enabled = v))
 		box.add_child(_switch("화면 흔들림", func(): return bool(main.save["shake"]), func(v): main.save["shake"] = v))
-		_back(box)
+		var b := Button.new()
+		b.text = "오프닝 다시 보기"
+		b.custom_minimum_size = Vector2(0, 46)
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(show_opening)
+		box.add_child(b)
+		_back(box, show_menu)
 	)
 
 
