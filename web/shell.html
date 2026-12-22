@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0b0a14">
+<meta name="theme-color" content="#25164d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Midnight Mart">
-<meta name="description" content="비 오는 밤 편의점 야간 알바 아케이드. 날아오는 물건의 바코드를 찍어 삑!">
+<meta name="description" content="눈 달린 물건의 바코드를 한 줄로 긁는 병맛 편의점 아케이드. 게이지가 차면 삑 피버!">
 <title>$GODOT_PROJECT_NAME</title>
 <style>
 html, body, #canvas { margin: 0; padding: 0; border: 0; }
-html, body { height: 100%; background: #0b0a14; }
+html, body { height: 100%; background: #25164d; }
 body { color: #fff; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 #canvas { display: block; }
 #canvas:focus { outline: none; }
@@ -21,28 +21,16 @@ body { color: #fff; overflow: hidden; touch-action: none; -webkit-user-select: n
 #boot {
 	position: fixed; inset: 0; z-index: 10; overflow: hidden;
 	display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vh;
-	background: #0b0a14 url("__LOADING_BG__") center / cover no-repeat;
+	background: #25164d url("__LOADING_BG__") center / cover no-repeat;
 	font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 	transition: opacity .45s ease;
 }
 #boot.out { opacity: 0; pointer-events: none; }
-#boot::before { /* rain */
-	content: ""; position: absolute; inset: -50% -10%;
-	background: repeating-linear-gradient(105deg, transparent 0 22px, rgba(170, 200, 255, .13) 22px 23px, transparent 23px 61px);
-	background-size: 140px 140px;
-	animation: rain .55s linear infinite;
-}
-#boot::after { /* vignette */
-	content: ""; position: absolute; inset: 0;
-	background: radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(5, 4, 14, .85) 100%);
-}
-@keyframes rain { to { background-position: -38px 140px; } }
+#boot::after { content: ""; position: absolute; inset: 0; background: rgba(30, 16, 66, .45); }
 
-.logo { position: relative; z-index: 1; text-align: center; line-height: .95; font-weight: 900; letter-spacing: .02em; animation: flicker 4.3s infinite; }
-.logo .a { font-size: min(15vw, 9vh); color: #ffd1ef; text-shadow: 0 0 6px #ff5cbe, 0 0 18px #ff5cbe, 0 0 42px #ff2ea6, 0 3px 0 #4a0f33; }
-.logo .b { font-size: min(18vw, 11vh); color: #d6fbff; text-shadow: 0 0 6px #6ef0ff, 0 0 18px #6ef0ff, 0 0 42px #19c7ff, 0 3px 0 #0b3842; }
-.logo .c { margin-top: 1.4vh; font-size: min(4vw, 2.3vh); font-weight: 700; color: #ffebbf; letter-spacing: .12em; text-shadow: 0 0 8px rgba(255, 190, 90, .7); }
-@keyframes flicker { 0%, 90%, 95%, 100% { opacity: 1; } 91%, 93% { opacity: .35; } 96% { opacity: .6; } }
+.logo { position: relative; z-index: 1; width: min(76vw, 320px); animation: wob 1s ease-in-out infinite alternate; }
+.logo img { display: block; width: 100%; }
+@keyframes wob { from { transform: rotate(-2deg) scale(.98); } to { transform: rotate(2deg) scale(1.02); } }
 
 /* barcode sticker = progress bar; a red scan line sweeps over it */
 .sticker { position: relative; z-index: 1; width: min(62vw, 250px); padding: 12px 14px 8px; background: #faf8f0; border: 3px solid #1e1828; border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, .55); }
@@ -65,12 +53,47 @@ $GODOT_HEAD_INCLUDE
 <noscript>JavaScript를 켜야 게임을 할 수 있어요.</noscript>
 
 <div id="boot">
-	<div class="logo"><div class="a">MIDNIGHT</div><div class="b">MART</div><div class="c">미드나잇 마트 · 삑!</div></div>
+	<div class="logo"><img src="__LOGO__" alt="미드나잇 마트 삑!"></div>
 	<div class="sticker"><div class="bars"><i></i><b id="bar"></b><div class="laser"></div></div><div class="digits"><span>8</span><span>8044</span><span>0444</span><span>4</span></div></div>
 	<div id="msg">출근 준비 중...</div>
 	<div id="notice"></div>
 </div>
 
+<script>
+// Sound on iPhone: web audio obeys the silent switch unless the page says it is a player, and the
+// audio context goes to sleep after a call or a tab change. Has to run before the engine starts.
+(function () {
+	const all = [];
+	for (const name of ['AudioContext', 'webkitAudioContext']) {
+		const Real = window[name];
+		if (!Real) continue;
+		window[name] = class extends Real { constructor(...a) { super(...a); all.push(this); } };
+	}
+	window.midmartAudio = all;
+	const session = navigator.audioSession;
+	if (session) { try { session.type = 'playback'; } catch (e) {} }
+	const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+	let silent = null;
+	function wake() {
+		for (const c of all) if (c.state !== 'running' && c.state !== 'closed') c.resume().catch(function () {});
+		if (apple && !session) {   // iOS before 16.4: a silent looping clip does the same job
+			if (!silent) {
+				const n = 8000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+				const w = function (o, t) { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+				w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+				v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+				b.fill(128, 44);
+				silent = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' })));
+				silent.loop = true;
+				silent.setAttribute('playsinline', '');
+			}
+			if (silent.paused) silent.play().catch(function () {});
+		}
+	}
+	for (const e of ['touchend', 'pointerup', 'click', 'keydown']) window.addEventListener(e, wake, { capture: true, passive: true });
+	document.addEventListener('visibilitychange', function () { if (document.hidden) { if (silent) silent.pause(); } else wake(); });
+}());
+</script>
 <script src="$GODOT_URL"></script>
 <script>
 const GODOT_CONFIG = $GODOT_CONFIG;

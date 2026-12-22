@@ -1,25 +1,24 @@
 extends Node2D
-## Everything you look at during a shift except the pile and the laser: store, customer, counter,
-## bag, speech bubble, patience, HUD, power cut. No rules in here.
+## Everything you look at during a shift that is not the pile or the laser: moves the 3D customer,
+## and draws the speech bubble, patience, fever gauge, HUD and the power cut. No rules in here.
 
-const Pixel := preload("res://scenes/pixel.gd")
-const Product := preload("res://scenes/game/product.gd")
-const HOME := Vector2(180, 192)
-const BAG := Vector2(322, 336)          # bottom centre of the bag
-const GOLD := Color(1, 0.85, 0.42)
+const Style := preload("res://scenes/style.gd")
+const BAG := Vector2(322, 336)
+const GAUGE := Rect2(12, 388, 16, 168)
 
 signal pause_pressed
 
 var fx: Node2D
-var customer: Sprite2D
-var bag: Sprite2D
+var world: Node3D
 var hud: Node2D
-var _look: int = 0
+var tips: int = 0
+var heat: float = 0.0            # 0..1 fever gauge
+var combo: int = 0
 var _bubble: PanelContainer
 var _bubble_name: Label
 var _bubble_text: Label
-var _pat_bg: ColorRect
-var _pat_fill: ColorRect
+var _pat: Node2D
+var _pat_r: float = -1.0
 var _caption: Label
 var _dark: ColorRect
 var _dark_to: float = 0.0
@@ -30,16 +29,11 @@ var _hearts: Label
 var _goal: Node2D
 var _goals: Array = []
 var _tips_shown: float = 0.0
-var tips: int = 0
-
-
-func sprite(path: String, pos: Vector2, sc: float) -> Sprite2D:
-	var s := Sprite2D.new()
-	s.texture = load(path)
-	s.position = pos
-	s.scale = Vector2(sc, sc)
-	Pixel.setup(s)
-	return s
+var _gauge: Node2D
+var _gauge_icon: Sprite2D
+var _combo: Label
+var _count: Label
+var _heat_shown: float = 0.0
 
 
 func rect(pos: Vector2, size: Vector2, color: Color) -> ColorRect:
@@ -51,20 +45,7 @@ func rect(pos: Vector2, size: Vector2, color: Color) -> ColorRect:
 	return r
 
 
-## layers = [node, node...] drawn between the counter and the HUD (pile, laser).
 func build(pile: Node2D, laser: Node2D) -> void:
-	add_child(rect(Vector2(-400, -200), Vector2(1160, 1100), Color(0.027, 0.024, 0.06)))
-	add_child(sprite("res://assets/bg_store_back.png", Vector2(180, 118), 0.6))
-	add_child(rect(Vector2(-36, -100), Vector2(432, 400), Color(0.05, 0.03, 0.18, 0.4)))
-	customer = sprite("res://assets/gen/customer_6_normal.png", HOME, 1.0)
-	customer.visible = false
-	add_child(customer)
-	var counter := sprite("res://assets/counter_night.png", Vector2(-140, 278), 1.0)
-	counter.centered = false
-	add_child(counter)
-	bag = sprite("res://assets/gen/bag_empty.png", BAG, 0.52)
-	bag.offset = Vector2(0, -95)
-	add_child(bag)
 	add_child(pile)
 	_dark = rect(Vector2(-400, -200), Vector2(1160, 1100), Color.WHITE)
 	var m := ShaderMaterial.new()
@@ -74,28 +55,33 @@ func build(pile: Node2D, laser: Node2D) -> void:
 	_dark.material = m
 	_dark.visible = false
 	add_child(_dark)
+	_gauge = Node2D.new()
+	_gauge.draw.connect(_draw_gauge)
+	add_child(_gauge)
+	_gauge_icon = Sprite2D.new()
+	_gauge_icon.texture = load("res://assets/ui/disco.png")
+	_gauge_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_gauge_icon.position = Vector2(GAUGE.get_center().x + 2, GAUGE.position.y - 14)
+	_gauge.add_child(_gauge_icon)
+	_combo = fx.label("", Vector2(4, GAUGE.end.y + 4), 13, Color(1, 0.95, 0.7), 60)
+	_gauge.add_child(_combo)
 	add_child(laser)
 	add_child(fx)
 	_build_bubble()
-	_pat_bg = rect(Vector2(88, 0), Vector2(184, 10), Color(0.04, 0.03, 0.09, 0.9))
-	_pat_bg.visible = false
-	add_child(_pat_bg)
-	_pat_fill = rect(Vector2(2, 2), Vector2(180, 6), Color.GREEN)
-	_pat_bg.add_child(_pat_fill)
-	_caption = fx.label("", Vector2(0, 0), 15, Color(1, 1, 1), 360, HORIZONTAL_ALIGNMENT_CENTER)
+	_pat = Node2D.new()
+	_pat.draw.connect(_draw_patience)
+	add_child(_pat)
+	_caption = fx.label("", Vector2(0, 0), 16, Color(1, 1, 1), 360, HORIZONTAL_ALIGNMENT_CENTER)
 	add_child(_caption)
+	_count = fx.label("", Vector2(0, 336), 60, Color(1, 1, 1, 0.9), 360, HORIZONTAL_ALIGNMENT_CENTER)
+	_count.pivot_offset = Vector2(180, 36)
+	add_child(_count)
 	_build_hud()
 
 
 func _build_bubble() -> void:
 	_bubble = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 0.98, 0.93)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(7)
-	sb.border_color = Color(0.16, 0.1, 0.24)
-	sb.set_border_width_all(2)
-	_bubble.add_theme_stylebox_override("panel", sb)
+	_bubble.add_theme_stylebox_override("panel", Style.box(Style.CREAM, 12, 8, 3))
 	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bubble.visible = false
 	var v := VBoxContainer.new()
@@ -104,11 +90,11 @@ func _build_bubble() -> void:
 	_bubble.add_child(v)
 	_bubble_name = Label.new()
 	_bubble_name.add_theme_font_size_override("font_size", 11)
-	_bubble_name.add_theme_color_override("font_color", Color(0.72, 0.25, 0.42))
+	_bubble_name.add_theme_color_override("font_color", Color(0.86, 0.16, 0.5))
 	v.add_child(_bubble_name)
 	_bubble_text = Label.new()
 	_bubble_text.add_theme_font_size_override("font_size", 13)
-	_bubble_text.add_theme_color_override("font_color", Color(0.16, 0.1, 0.22))
+	_bubble_text.add_theme_color_override("font_color", Style.INK)
 	_bubble_text.custom_minimum_size = Vector2(90, 0)
 	v.add_child(_bubble_text)
 	add_child(_bubble)
@@ -117,20 +103,27 @@ func _build_bubble() -> void:
 func _build_hud() -> void:
 	hud = Node2D.new()
 	add_child(hud)
-	hud.add_child(rect(Vector2(-400, -120), Vector2(1160, 166), Color(0.035, 0.027, 0.095, 0.86)))
-	_left = fx.label("", Vector2(10, 5), 12, Color(0.8, 0.83, 0.95))
-	_left.add_theme_constant_override("line_spacing", 1)
-	_tips = fx.label("$0", Vector2(110, 2), 21, GOLD, 140, HORIZONTAL_ALIGNMENT_CENTER)
-	_hearts = fx.label("", Vector2(236, 11), 15, Color(1, 0.42, 0.55), 72, HORIZONTAL_ALIGNMENT_RIGHT)
+	var bar := Panel.new()
+	bar.add_theme_stylebox_override("panel", Style.box(Color(0.16, 0.1, 0.3), 16, 0, 3))
+	bar.position = Vector2(-30, -140)
+	bar.size = Vector2(420, 186)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(bar)
+	_left = fx.label("", Vector2(10, 6), 11, Color(0.85, 0.85, 1))
+	_left.add_theme_constant_override("line_spacing", 2)
+	_tips = fx.label("$0", Vector2(110, 5), 19, Style.GOLD, 140, HORIZONTAL_ALIGNMENT_CENTER)
+	_hearts = fx.label("", Vector2(232, 11), 16, Color(1, 0.42, 0.6), 76, HORIZONTAL_ALIGNMENT_RIGHT)
 	for l in [_left, _tips, _hearts]:
 		hud.add_child(l)
 	_goal = Node2D.new()   # tips towards one, two, three stars
 	_goal.draw.connect(_draw_goal)
 	hud.add_child(_goal)
 	var b := Button.new()
+	b.theme = Style.theme()
 	b.text = "II"
-	b.position = Vector2(314, 5)
+	b.position = Vector2(315, 4)
 	b.size = Vector2(38, 36)
+	b.add_theme_font_size_override("font_size", 13)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func(): pause_pressed.emit())
 	hud.add_child(b)
@@ -142,18 +135,40 @@ func _draw_goal() -> void:
 	var full := float(_goals[2])
 	var x0 := 124.0
 	var w := 112.0
-	_goal.draw_rect(Rect2(x0 - 1, 34, w + 2, 6), Color(0.02, 0.01, 0.06))
-	_goal.draw_rect(Rect2(x0, 35, w * clampf(_tips_shown / full, 0.0, 1.0), 4), GOLD if _tips_shown >= float(_goals[0]) else Color(1, 0.45, 0.4))
+	_goal.draw_rect(Rect2(x0 - 2, 33, w + 4, 8), Style.INK)
+	_goal.draw_rect(Rect2(x0, 35, w * clampf(_tips_shown / full, 0.0, 1.0), 4), Style.GOLD if _tips_shown >= float(_goals[0]) else Style.PINK)
 	for g in _goals:
 		var x: float = x0 + w * float(g) / full
-		_goal.draw_circle(Vector2(x, 37), 4.5, Color(0.02, 0.01, 0.06))
-		_goal.draw_circle(Vector2(x, 37), 3.2, GOLD if _tips_shown >= float(g) else Color(0.42, 0.38, 0.6))
+		_goal.draw_circle(Vector2(x, 37), 5.5, Style.INK)
+		_goal.draw_circle(Vector2(x, 37), 3.6, Style.GOLD if _tips_shown >= float(g) else Color(0.5, 0.44, 0.72))
+
+
+func _draw_patience() -> void:
+	if _pat_r < 0.0:
+		return
+	var x := sin(Time.get_ticks_msec() * 0.04) * 2.5 if _pat_r < 0.25 else 0.0
+	var fever: bool = world.party_to > 0.5
+	_pat.draw_style_box(Style.box(Style.INK, 7, 0, 0), Rect2(86 + x, 0, 188, 14))
+	if _pat_r > 0.02:
+		var c := Color.from_hsv(fmod(Time.get_ticks_msec() * 0.0008, 1.0), 0.6, 1.0) if fever else (Color(0.42, 0.95, 0.6) if _pat_r > 0.4 else Color(1, 0.38, 0.4))
+		_pat.draw_style_box(Style.box(c, 5, 0, 0), Rect2(89 + x, 3, maxf(8.0, 182.0 * _pat_r), 8))
+
+
+func _draw_gauge() -> void:
+	_gauge.draw_style_box(Style.box(Color(0.13, 0.08, 0.26), 8, 0, 3), GAUGE.grow(3))
+	var h := GAUGE.size.y * clampf(_heat_shown, 0.0, 1.0)
+	var t := Time.get_ticks_msec() * 0.0004
+	var y := 0.0
+	while y < h:
+		var c := Color.from_hsv(fmod(0.86 + y / GAUGE.size.y * 0.7 + (t if _heat_shown > 0.98 else 0.0), 1.0), 0.6, 1.0)
+		_gauge.draw_rect(Rect2(GAUGE.position.x + 2, GAUGE.end.y - minf(y + 6.0, h), GAUGE.size.x - 4, minf(5.0, h - y)), c)
+		y += 6.0
 
 
 ## Keep the HUD at the top of the visible screen whatever the phone's shape.
 func layout(top: float) -> void:
 	hud.position.y = top
-	_pat_bg.position.y = top + 54.0
+	_pat.position.y = top + 52.0
 	_caption.position.y = top + 68.0
 
 
@@ -170,35 +185,61 @@ func reset_tips() -> void:
 	_tips.text = "$0"
 
 
+# ---------------------------------------------------------------- customer
+
 func customer_in(look: int, ghost: bool) -> Tween:
-	_look = look
-	mood("normal")
-	customer.visible = true
-	customer.modulate = Color(0.72, 0.9, 1.0, 0.62) if ghost else Color.WHITE
-	customer.position = Vector2(500, HOME.y)
-	bag.texture = load("res://assets/gen/bag_empty.png")
+	var c: Node3D = world.customer
+	c.dress(8 if ghost else look)
+	c.pose = "idle"
+	c.visible = true
+	world.fill_bag(false)
+	c.position = world.SPOT + Vector3(4.6, 0, 0)
 	var tw: Tween = create_tween()
-	tw.tween_property(customer, "position", HOME, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_walk.bind(world.SPOT + Vector3(4.6, 0, 0), world.SPOT), 0.0, 1.0, 0.42)
+	tw.tween_callback(func(): c.pose = "give")
 	return tw
+
+
+func _walk(u: float, from: Vector3, to: Vector3) -> void:
+	world.customer.position = from.lerp(to, u) + Vector3(0, 0.35 * absf(sin(u * PI * 3.0)), 0)
 
 
 func customer_out(happy: bool, ghost: bool) -> Tween:
 	hush()
 	var tw: Tween = create_tween()
 	if ghost:
-		tw.tween_property(customer, "modulate:a", 0.0, 0.8)
+		tw.tween_property(world.customer, "position:y", 6.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	else:
-		tw.tween_property(customer, "position:x", -160.0 if happy else 520.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_method(_walk.bind(world.SPOT, world.SPOT + Vector3(-4.8 if happy else 4.8, 0, 0)), 0.0, 1.0, 0.4)
 	return tw
 
 
 func customer_gone() -> void:
-	customer.visible = false
+	world.customer.visible = false
 	hush()
 
 
 func mood(m: String) -> void:
-	customer.texture = load("res://assets/gen/customer_%d_%s.png" % [_look, m])
+	var c: Node3D = world.customer
+	match m:
+		"normal":
+			c.pose = "idle"
+			c.mood("smile")
+			c.anger(0.0)
+		"happy":
+			c.pose = "happy"
+			c.mood("open")
+			c.anger(0.0)
+		"wait":   # running out of patience
+			c.pose = "idle"
+			c.mood("frown")
+		"angry":
+			c.pose = "angry"
+			c.mood("frown")
+			c.anger(1.0)
+		"shield":
+			c.pose = "shield"
+			c.mood("flat")
 
 
 ## The bubble stays until hush(): story lines need time to be read.
@@ -211,7 +252,7 @@ func say(who: String, text: String) -> void:
 	_bubble_text.text = text
 	_bubble.visible = true
 	_bubble.reset_size()
-	_bubble.position = Vector2(180 - _bubble.size.x * 0.5, 282 - _bubble.size.y)
+	_bubble.position = Vector2(180 - _bubble.size.x * 0.5, 296 - _bubble.size.y)
 	_bubble.pivot_offset = _bubble.size * Vector2(0.5, 1)
 	_bubble.scale = Vector2(0.7, 0.7)
 	_bubble.create_tween().tween_property(_bubble, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -226,17 +267,15 @@ func caption(text: String) -> void:
 
 
 func patience(r: float) -> void:   # < 0 hides it
-	_pat_bg.visible = r >= 0.0
-	_pat_fill.size.x = 180.0 * clampf(r, 0.0, 1.0)
-	_pat_fill.color = Color(0.49, 1.0, 0.69) if r > 0.4 else Color(1, 0.42, 0.37)
-	_pat_bg.position.x = 88.0 + (sin(Time.get_ticks_msec() * 0.04) * 2.0 if r < 0.25 else 0.0)
+	_pat_r = clampf(r, 0.0, 1.0) if r >= 0.0 else -1.0
+	_pat.queue_redraw()
 
 
-func bag_full() -> void:
-	bag.texture = load("res://assets/gen/bag_full.png")
-	var tw: Tween = bag.create_tween()
-	tw.tween_property(bag, "scale", Vector2(0.6, 0.46), 0.06)
-	tw.tween_property(bag, "scale", Vector2(0.52, 0.52), 0.12)
+## Big hit counter of the fever; 0 hides it.
+func count(n: int) -> void:
+	_count.text = str(n) if n > 0 else ""
+	_count.scale = Vector2(1.45, 1.45)
+	_count.modulate = Color.from_hsv(fmod(n * 0.05, 1.0), 0.35, 1.0)
 
 
 func set_dark(on: bool) -> void:
@@ -249,8 +288,14 @@ func light(lights: Array) -> void:
 		return
 	while lights.size() < 16:
 		lights.append(Vector4.ZERO)
-	_dark.material.set_shader_parameter("lights", PackedVector4Array(lights))
+	_dark.material.set_shader_parameter("lights", PackedVector4Array(lights.slice(0, 16)))
 	_dark.material.set_shader_parameter("count", 16)
+
+
+## playing = the HUD and the gauge are on screen (menus hide them).
+func show_play(playing: bool) -> void:
+	hud.visible = playing
+	_gauge.visible = playing
 
 
 func _process(delta: float) -> void:
@@ -258,7 +303,14 @@ func _process(delta: float) -> void:
 	_dark.visible = _dark_now > 0.01
 	if _dark.visible:
 		_dark.material.set_shader_parameter("dark", _dark_now)
+	_count.scale = _count.scale.lerp(Vector2.ONE, 1.0 - exp(-14.0 * delta))
 	if absf(_tips_shown - tips) > 0.5:
 		_tips_shown = move_toward(_tips_shown, tips, maxf(80.0, absf(tips - _tips_shown) * 6.0) * delta)
 		_tips.text = "$%d" % int(round(_tips_shown))
 		_goal.queue_redraw()
+	_heat_shown = lerpf(_heat_shown, heat, 1.0 - exp(-10.0 * delta))
+	_combo.text = "x%d" % combo if combo >= 4 else ""
+	var bump := 1.0 + (0.12 * (1.0 - fmod(world.beat, 1.0)) if combo >= 4 or heat >= 1.0 else 0.0)
+	_gauge_icon.scale = Vector2.ONE * 0.21 * bump
+	_gauge_icon.rotation = 0.3 * sin(world.beat * PI) if heat >= 1.0 else 0.0
+	_gauge.queue_redraw()

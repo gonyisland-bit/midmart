@@ -1,6 +1,6 @@
 """Make the in-game font small: keep only the glyphs the game actually shows.
 
-The full NanumGothic Bold is ~4 MB, almost all of it Hangul the game never uses. This keeps
+The full NanumSquare Neo Heavy (OFL) is several MB, almost all of it Hangul the game never uses. This keeps
 ASCII + every character that appears in the game scripts and the web loading page, so the
 web download shrinks by ~3.5 MB.
 
@@ -13,8 +13,8 @@ from pathlib import Path
 from fontTools import subset
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "art_src/fonts/NanumGothic-Bold.ttf"
-DST = ROOT / "assets/fonts/NanumGothic-Bold.ttf"
+SRC = ROOT / "art_src/fonts/NanumSquareNeo-Heavy.ttf"
+DST = ROOT / "assets/fonts/NanumSquareNeo-Heavy.ttf"
 
 chars = set(chr(c) for c in range(0x20, 0x7F))
 chars |= set("★☆✓♥·▶…“”‘’—–•×%$₩")

@@ -3,7 +3,7 @@ extends Node
 ## small pool of players. Only the sounds the game uses are built, so the first frame comes fast.
 
 const SAMPLE_RATE := 22050
-const POOL_SIZE := 8
+const POOL_SIZE := 12
 
 var players: Array[AudioStreamPlayer] = []
 var pool_idx: int = 0
@@ -21,6 +21,10 @@ var sfx_coin: AudioStreamWAV
 var sfx_whoosh: AudioStreamWAV
 var sfx_meow: AudioStreamWAV
 var sfx_ghost: AudioStreamWAV
+var sfx_pop: AudioStreamWAV
+var sfx_thud: AudioStreamWAV
+var sfx_boing: AudioStreamWAV
+var sfx_fever: AudioStreamWAV
 
 
 func _ready() -> void:
@@ -34,17 +38,17 @@ func _ready() -> void:
 
 func _build_sounds() -> void:
 	voices = {
-		"beep": _make_note(0.13, "square", 0.17, 0.35, 3.0),
-		"box": _make_note(0.42, "sine", 0.26, 0.5, 5.0),
-		"chip": _make_note(0.12, "triangle", 0.34, 0.0, 2.0),
-		"meow": _make_meow(0.2, 0.26),
+		"beep": _make_note(0.16, "square", 0.3, 0.35, 3.0),
+		"box": _make_note(0.42, "sine", 0.44, 0.5, 5.0),
+		"chip": _make_note(0.14, "triangle", 0.6, 0.0, 2.0),
+		"meow": _make_meow(0.2, 0.42),
 	}
-	sfx_meow = _make_meow(0.42, 0.3)
+	sfx_meow = _make_meow(0.42, 0.45)
 	sfx_line = _make_sequence([
-		{"freq": 1046.5, "dur": 0.07, "wave": "square", "vol": 0.16},
-		{"freq": 1318.5, "dur": 0.07, "wave": "square", "vol": 0.16},
-		{"freq": 1568.0, "dur": 0.07, "wave": "square", "vol": 0.17},
-		{"freq": 2093.0, "dur": 0.24, "wave": "triangle", "vol": 0.26},
+		{"freq": 1046.5, "dur": 0.07, "wave": "square", "vol": 0.26},
+		{"freq": 1318.5, "dur": 0.07, "wave": "square", "vol": 0.26},
+		{"freq": 1568.0, "dur": 0.07, "wave": "square", "vol": 0.27},
+		{"freq": 2093.0, "dur": 0.24, "wave": "triangle", "vol": 0.48},
 	])
 	sfx_miss = _make_sequence([
 		{"freq": 240.0, "dur": 0.10, "wave": "saw", "vol": 0.22},
@@ -68,7 +72,19 @@ func _build_sounds() -> void:
 		{"freq": 2637.0, "dur": 0.16, "wave": "triangle", "vol": 0.18},
 	])
 	sfx_whoosh = _make_tone(0.16, 900.0, 260.0, "triangle", 0.14)
-	sfx_ghost = _make_ghost(1.1, 0.16)
+	sfx_ghost = _make_ghost(1.1, 0.3)
+	sfx_pop = _make_tone(0.07, 520.0, 1500.0, "sine", 0.5)
+	sfx_thud = _make_tone(0.24, 190.0, 45.0, "saw", 0.6)
+	sfx_boing = _make_wobble(0.4, 0.42)
+	sfx_fever = _make_sequence([
+		{"freq": 523.3, "dur": 0.06, "wave": "square", "vol": 0.24},
+		{"freq": 659.3, "dur": 0.06, "wave": "square", "vol": 0.25},
+		{"freq": 784.0, "dur": 0.06, "wave": "square", "vol": 0.26},
+		{"freq": 1046.5, "dur": 0.06, "wave": "square", "vol": 0.27},
+		{"freq": 1318.5, "dur": 0.06, "wave": "square", "vol": 0.28},
+		{"freq": 1568.0, "dur": 0.06, "wave": "square", "vol": 0.29},
+		{"freq": 2093.0, "dur": 0.5, "wave": "square", "vol": 0.3},
+	])
 
 
 func _play(stream: AudioStreamWAV, pitch: float = 1.0, vol_db: float = -3.0) -> void:
@@ -106,6 +122,24 @@ func play_line() -> void:
 
 func play_meow() -> void:
 	_play(sfx_meow, 1.0, -2.0)
+
+
+## Extra smack under a fever beep.
+func play_pop() -> void:
+	_play(sfx_pop, randf_range(0.9, 1.25), -6.0)
+
+
+## A fist on the counter.
+func play_thud() -> void:
+	_play(sfx_thud, 1.0, 0.0)
+
+
+func play_boing() -> void:
+	_play(sfx_boing, randf_range(0.9, 1.1), -4.0)
+
+
+func play_fever() -> void:
+	_play(sfx_fever, 1.0, 0.0)
 
 
 func play_miss() -> void:
@@ -216,6 +250,19 @@ func _make_meow(duration: float, volume: float) -> AudioStreamWAV:
 		phase += 523.25 * (0.82 + 0.34 * sin(minf(u * 1.35, 1.0) * PI)) / SAMPLE_RATE
 		var v := sin(phase * TAU) + 0.5 * sin(phase * 2.0 * TAU) * (1.0 - u) + 0.3 * sin(phase * 3.0 * TAU)
 		data.encode_s16(i * 2, clampi(int(v * 0.6 * volume * sin(u * PI) * 32767.0), -32768, 32767))
+	return _wrap_wav(data)
+
+
+## Ruler-on-a-desk "boing".
+func _make_wobble(duration: float, volume: float) -> AudioStreamWAV:
+	var total := int(duration * SAMPLE_RATE)
+	var data := PackedByteArray()
+	data.resize(total * 2)
+	var phase := 0.0
+	for i in range(total):
+		var u := float(i) / total
+		phase += (260.0 + 240.0 * u + 130.0 * sin(u * TAU * 7.0) * (1.0 - u)) / SAMPLE_RATE
+		data.encode_s16(i * 2, clampi(int(_sample_wave(phase, "triangle") * volume * (1.0 - u) * minf(u * 60.0, 1.0) * 32767.0), -32768, 32767))
 	return _wrap_wav(data)
 
 

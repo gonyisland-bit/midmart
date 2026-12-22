@@ -1,0 +1,90 @@
+extends Node
+## Beep fever: the gauge is full, the shop turns into a club. For nine seconds products rain down
+## and everything you touch counts, tapped or swept. No customers waiting, no mistakes.
+
+const SECONDS := 9.0
+const EVERY := 0.17
+const MOST := 11
+const PAY := 3
+const TUNE := [9, 12, 14, 16, 19, 16, 21, 19, 24, 21, 16, 14]
+const CHEERS := ["가즈아!", "삑삑삑!", "미쳤다!", "흔들어!", "춤춰!", "대박!"]
+
+signal over
+
+var main: Node2D
+var on: bool = false
+var hits: int = 0
+var left: float = 0.0
+var _drop_t: float = 0.0
+
+
+func start() -> void:
+	on = true
+	hits = 0
+	left = SECONDS
+	_drop_t = 0.0
+	main.world.party_to = 1.0
+	main.world.customer.style = [0, 1, 2, 3, 5].pick_random()
+	main.world.customer.pose = "dance"
+	main.world.customer.mood("open")
+	main.audio.party = true
+	main.stage.hush()
+	main.stage.caption("마구 두드려요!")
+	main.spill.clear()
+	main.spill.reach = 16.0
+	main.spill.moving = true
+	main.fx.flash(Color(1, 0.5, 0.9, 0.7))
+	main.fx.big_text("삑 피버!", 300, Color(1, 0.9, 0.3), 52)
+	main.fx.shake(0.6)
+	SoundManager.play_fever()
+	SoundManager.haptic(60)
+
+
+func _process(delta: float) -> void:
+	if not on:
+		return
+	left -= delta
+	main.stage.patience(left / SECONDS)
+	_drop_t -= delta
+	if _drop_t <= 0.0 and left > 0.5 and main.spill.items.size() < MOST:
+		_drop_t = EVERY
+		main.spill.drop(main.D.ITEMS.pick_random())
+	if left <= 0.0:
+		stop()
+		over.emit()
+
+
+func hit(p: Node2D) -> void:
+	hits += 1
+	main.spill.take(p)
+	main.tips += PAY
+	main.stage.tips = main.tips
+	main.sold.append([p.kind["name"], p.kind["price"]])
+	main.laser.chain = 1 + hits % 8
+	main.laser.kick()
+	SoundManager.play_note(TUNE[hits % TUNE.size()], main.save["voice"])
+	SoundManager.play_pop()
+	SoundManager.haptic(14)
+	main.fx.shake(0.16)
+	main.fx.ring(p.position, main.laser.color(), 60.0, 0.3)
+	main.fx.spark(p.position, Color.from_hsv(fmod(hits * 0.13, 1.0), 0.6, 1.0))
+	main.stage.count(hits)
+	if hits % 10 == 0:
+		main.tips += 20
+		main.world.customer.style += 1
+		main.fx.confetti()
+		main.fx.big_text("%d연타! %s" % [hits, CHEERS.pick_random()], 330, Color(1, 0.88, 0.42), 30)
+		SoundManager.play_line()
+
+
+## Also called when the night is dropped halfway.
+func stop() -> void:
+	on = false
+	main.world.party_to = 0.0
+	main.audio.party = false
+	main.stage.patience(-1.0)
+	main.stage.caption("")
+	main.stage.count(0)
+	main.spill.moving = false
+	main.spill.clear()
+	main.laser.chain = 0

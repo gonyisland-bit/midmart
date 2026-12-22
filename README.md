@@ -1,40 +1,42 @@
 # Midnight Mart: Beep!
 
-비 오는 밤 편의점 야간 알바 아케이드 (Godot 4.7, 세로 모바일).
+눈 달린 물건의 바코드를 한 줄로 긁는 병맛 3D 편의점 아케이드 (Godot 4.7, 세로 모바일).
 
 **폰에서 바로 하기:** https://midmart.vercel.app
 
 ## 하는 법: 한 줄 삑!
-- 손님이 장바구니를 계산대에 와르르 쏟아요. 화면을 누른 채 **손을 떼지 말고** 바코드를 쭉 이어 긁으면 삑삑삑!
-- 한 번에 길게 이을수록 팁이 커져요(이은 개수 × 개수 × $3). 전부 한 번에 이으면 **한 줄 삑!** 보너스, 연속으로 하면 점점 커져요.
-- 같은 물건을 한 줄에서 두 번 지나가거나, 손님 휴대폰·고양이 앞발을 건드리면 줄이 끊기고 손님이 짜증을 내요.
-- 별 1개 팁을 못 채우거나 손님 3명이 화나서 가면 그 밤은 다시. 하나씩 톡톡 찍어서는 팁이 모자라요.
+- 화면을 누른 채 **손을 떼지 말고** 바코드를 쭉 이어 긁으면 삑삑삑! 길게 이을수록 팁이 커져요(이은 개수 × 개수 × $3). 전부 한 번에 이으면 **한 줄 삑!** 보너스.
+- 손님마다 달라요: 하은은 물건을 우르르 쏟고(톡톡 **연타**), 박 할아버지는 아주 천천히 꺼내니 **바구니를 톡톡** 쳐서 털고, 소라는 하트·별 모양으로, 미나는 줄 맞춰 놓아요.
+- 안 틀리고 이어 갈수록 음악에 드럼과 멜로디가 붙고 손님이 들썩여요. 왼쪽 게이지가 차면 **삑 피버** 9초: 조명, 백댄서, 마구 두드리기.
+- 손님 얼굴에 레이저를 쏘면 눈을 가리고 싫어해요. 휴대폰·고양이 앞발도 조심. 한 손님에게 3번 실수하면 **쾅!** 하고 물건이 튀어요.
+- 별 1개 팁을 못 채우거나 손님 3명이 화나서 가면 그 밤은 다시.
 - 밤마다 새로운 것 하나: 휴대폰 → 1+1 → 굴러다니는 물건 → 정전 → 고양이 앞발 → 4시 44분 손님.
 - **오늘의 영수증**(3밤 뒤): 날짜마다 모두에게 똑같은 손님 10명. **끝없는 밤**(7밤 뒤): 화난 손님 3명까지.
-- 가게 상점은 레이저 색과 삑 소리만 팔아요. 돈으로 쉬워지지 않아요.
+- 상점은 레이저 색과 삑 소리만 팔아요. 돈으로 쉬워지지 않아요.
 
 ## 구조
+규칙은 2D 좌표(360×640)로 계산하고, 그림은 뒤에 있는 3D 가게가 그 좌표를 따라가요. 3D 모델은 파일 없이 코드로 만들어요.
+
 | 파일 | 하는 일 |
 |---|---|
-| `scenes/shift.gd` | 규칙: 밤 진행, 손님, 한 줄 판정, 팁, 저장 |
+| `scenes/shift.gd` | 규칙: 밤 진행, 손님, 판정, 팁, 콤보·피버 게이지 |
 | `scenes/shift_data.gd` | 상품·밤 7개·단골·상점 데이터(난이도는 여기서) |
-| `scenes/game/stage.gd` | 보이는 것: 가게, 손님, 계산대, 말풍선, 위쪽 정보, 정전 |
-| `scenes/game/spill.gd` | 쏟아진 물건 배치·움직임·고양이 앞발·레이저가 지나간 물건 찾기 |
-| `scenes/game/product.gd`, `barcode.gd` | 물건 하나, 바코드 |
+| `scenes/orders.gd`, `save_file.gd` | 오늘 올 손님과 물건 정하기, 저장 파일 |
+| `scenes/world/world.gd` | 3D 가게: 카메라, 계산대, 백댄서, 조명, 봉투, 바구니 |
+| `scenes/world/bean.gd` | 손님 캐릭터: 생김새 8명+유령, 표정, 포즈, 춤 |
+| `scenes/world/goods.gd`, `kit.gd` | 물건 모델, 모델을 만드는 도구 |
+| `scenes/game/stage.gd` | 위쪽 정보, 말풍선, 게이지, 정전, 손님 등장 |
+| `scenes/game/spill.gd`, `product.gd` | 쏟아진 물건 배치·움직임·고양이 앞발, 물건 하나 |
+| `scenes/game/fever.gd` | 삑 피버 |
 | `scenes/game/laser.gd` | 손가락 입력, 레이저, 아래쪽 스캐너 |
-| `scenes/game/guide.gd` | 첫 손님 때 나오는 따라 긋기 안내선 |
-| `scenes/game/fx.gd` | 떠오르는 글자, 불꽃, 화면 흔들림, 멈칫 |
+| `scenes/game/guide.gd`, `fx.gd` | 첫 손님 안내선 / 글자·불꽃·색종이·흔들림 |
 | `scenes/game/bot.gd` | 테스트 봇(쓰는 법은 파일 맨 위) |
-| `scenes/card.gd` | 밤 소개 카드, 일시정지, 종이 영수증 |
-| `scenes/frontend.gd` | 타이틀, 오프닝, 근무 일지, 상점, 설정 |
-| `scenes/shift_audio.gd` | 배경음악·빗소리·볼륨 |
-| `scenes/pixel.gd` | 모든 스프라이트가 함께 쓰는 픽셀아트 재질 |
-| `autoload/sound_manager.gd` | 효과음 합성·재생(파일 없이 코드로 생성) |
-| `web/shell.html` | 웹 로딩 화면(바코드 진행 막대, 네온 로고) |
-| `tools/build_web.py` | 웹 빌드 한 번에: 폰트 줄이기 → 내보내기 → 압축 → vercel.json |
-| `tools/subset_font.py` | 게임에 쓰는 글자만 남긴 폰트 만들기 |
-| `tools/make_oneline_art.py` | 스캐너·휴대폰·고양이 앞발 자르기, 밤 계산대 그리기 |
-| `tools/make_app_art.py` | 앱 아이콘·부팅 화면·로딩 배경 만들기 |
+| `scenes/card.gd`, `frontend.gd`, `style.gd` | 카드·영수증 / 타이틀·메뉴·상점·설정 / 공통 색과 버튼 |
+| `scenes/shift_audio.gd`, `autoload/sound_manager.gd` | 겹쳐지는 배경음악 4겹 / 효과음(코드로 합성) |
+| `assets/shaders/` | 만화 같은 색칠·외곽선·흐느적 팔다리·조명 |
+| `web/shell.html` | 웹 로딩 화면, 아이폰 소리 켜기 |
+| `tools/build_web.py` | 웹 빌드 한 번에: 폰트 줄이기 → 내보내기 → 엔진 소리 버그 수리 → 압축 |
+| `tools/make_music.py`, `make_toy_art.py`, `subset_font.py` | 배경음악, 메뉴 그림, 폰트 만들기 |
 
 ## 빌드
 
@@ -45,9 +47,10 @@ python3 tools/build_web.py
 git add -A && git commit -m "웹 빌드" && git push
 ```
 - 배포: `tools/build_web.py`가 빌드 결과(index.html, index.wasm, index.pck 등과 vercel.json)를 저장소 루트에 복사해요. main에 푸시하면 GitHub와 연결된 Vercel이 바로 다시 배포해요(Vercel CLI 필요 없음).
-- 처음 받는 용량 약 9MB(엔진 6.9MB + 게임 데이터 1.7MB). 두 번째부터는 서비스 워커 캐시로 바로 시작.
+- 처음 받는 용량 약 10.5MB(엔진 6.9MB + 게임 데이터 3.1MB). 두 번째부터는 서비스 워커 캐시로 바로 시작.
 - `index.wasm`·`index.pck`는 미리 brotli로 압축하고 `vercel.json`에서 `Content-Encoding: br`로 보냅니다.
   그래서 `build/web`을 단순 정적 서버(python http.server 등)로 열면 실행되지 않아요. Vercel에서 확인하세요.
+- Godot 4.7.2 웹 엔진은 마스터 말고 다른 소리 통로가 있으면 완전히 무음이 돼요. `build_web.py`가 내보낸 `index.js`를 고쳐요(엔진 버전을 바꾸면 여기서 멈추니 다시 확인).
 - 게임에 한글 문구를 새로 넣었다면 `tools/build_web.py`가 폰트를 다시 만들어 줍니다(fonttools 필요).
 
 ### 데스크톱

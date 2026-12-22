@@ -18,7 +18,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var todo: Array = spill.items.filter(func(p): return not p.bad and not p.done)
+	var todo: Array = spill.items.filter(func(p): return not p.bad)
 	if todo.size() < 2 or not spill.settled():
 		return
 	todo.sort_custom(func(a, b): return a.position.x < b.position.x)

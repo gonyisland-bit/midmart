@@ -1,147 +1,80 @@
 extends Node2D
-## Title screen, opening comic and the "근무 일지" (night select) menu, shop and settings.
+## Title screen, opening comic, night select, shop and settings. The 3D shop stays alive behind
+## all of it. Everything you can pick is a picture first and words second.
 
-const Pixel := preload("res://scenes/pixel.gd")
+const Style := preload("res://scenes/style.gd")
+const Barcode := preload("res://scenes/game/barcode.gd")
+const Laser := preload("res://scenes/game/laser.gd")
 const OPENING := [
 	["res://assets/opening_1.png", "자정. 오늘부터 동네 편의점\n야간 알바를 시작했다."],
-	["res://assets/opening_2.png", "사장님은 쪽지 한 장만 남기고 퇴근했다.\n\"밤엔 가끔 이상한 손님이 와.\n침착하게 계산만 하면 돼.\""],
+	["res://assets/opening_2.png", "사장님은 쪽지 한 장만 남기고 퇴근했다.\n\"밤엔 가끔 이상한 손님이 와. 계산만 잘해.\""],
 	["res://assets/opening_3.png", "그리고... 이 가게엔\n고양이가 한 마리 있었다."],
 ]
+const NIGHT_COLORS := [Color(1, 0.86, 0.45), Color(1, 0.62, 0.78), Color(0.62, 0.9, 0.72), Color(0.55, 0.8, 1), Color(0.8, 0.72, 1), Color(1, 0.72, 0.45), Color(0.6, 0.92, 0.95)]
 
 var main: Node2D
-var mode: String = ""   # title, opening, menu
-var art: Sprite2D
+var mode: String = ""   # title, opening, menu, back
 var dim: ColorRect
-var rain: Node2D
-var logo: Node2D
+var logo: Sprite2D
 var tap_label: Label
 var opening_root: Node2D
 var opening_step: int = 0
-var menu_panel: PanelContainer
+var page: Control
 var theme_ui: Theme
 var _t: float = 0.0
-var _drops: Array = []
+var _dance_t: float = 0.0
 
 
 func _ready() -> void:
-	theme_ui = make_theme()
-	art = Sprite2D.new()
-	art.texture = load("res://assets/title_art.png")
-	art.position = Vector2(180, 320)
-	art.scale = Vector2(0.5, 0.5)
-	Pixel.setup(art)
-	add_child(art)
-	dim = _rect(Color(0.02, 0.02, 0.06, 0.0))
+	theme_ui = Style.theme()
+	dim = ColorRect.new()
+	dim.position = Vector2(-400, -200)
+	dim.size = Vector2(1160, 1100)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
-	rain = Node2D.new()
-	rain.draw.connect(_draw_rain)
-	add_child(rain)
-	for i in 70:
-		_drops.append(Vector3(randf_range(-60, 420), randf_range(-80, 720), randf_range(0.6, 1.0)))
-	# logo
-	logo = Node2D.new()
+	logo = Sprite2D.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(logo)
-	_logo_line("MIDNIGHT", Vector2(0, 8), 44, Color(1.0, 0.42, 0.72))
-	_logo_line("MART", Vector2(0, 58), 52, Color(0.45, 0.95, 1.0))
-	var sub := _label("미드나잇 마트 · 야간 근무 일지", Vector2(0, 124), 14, Color(1, 0.92, 0.75), 360)
-	logo.add_child(sub)
-	tap_label = _label("탭해서 출근하기", Vector2(0, 600), 18, Color(1, 1, 1), 360)
+	tap_label = Style.label("", 20, Color.WHITE)
+	tap_label.size = Vector2(360, 30)
+	tap_label.add_theme_color_override("font_outline_color", Style.INK)
+	tap_label.add_theme_constant_override("outline_size", 12)
 	add_child(tap_label)
 	opening_root = Node2D.new()
 	add_child(opening_root)
 	hide_all()
 
 
-func make_theme() -> Theme:
-	var t := Theme.new()
-	var states := {"normal": Color(0.17, 0.15, 0.3), "hover": Color(0.24, 0.21, 0.4), "pressed": Color(0.32, 0.26, 0.5), "disabled": Color(0.12, 0.11, 0.18)}
-	for k in states:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = states[k]
-		sb.set_corner_radius_all(10)
-		sb.border_color = Color(1, 0.8, 0.4, 0.75) if k != "disabled" else Color(0.4, 0.38, 0.5, 0.5)
-		sb.set_border_width_all(2)
-		sb.border_width_bottom = 4
-		sb.set_content_margin_all(8)
-		t.set_stylebox(k, "Button", sb)
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_color("font_color", "Button", Color(1, 0.95, 0.85))
-	t.set_color("font_hover_color", "Button", Color(1, 1, 1))
-	t.set_color("font_pressed_color", "Button", Color(1, 0.9, 0.6))
-	t.set_color("font_disabled_color", "Button", Color(0.5, 0.5, 0.6))
-	t.set_font_size("font_size", "Button", 15)
-	return t
-
-
-func _rect(c: Color) -> ColorRect:
-	var r := ColorRect.new()
-	r.position = Vector2(-80, -100)
-	r.size = Vector2(520, 840)
-	r.color = c
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return r
-
-
-func _label(text: String, pos: Vector2, fs: int, color: Color, w: float) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.position = pos
-	l.size = Vector2(w, fs + 8)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", fs)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.1))
-	l.add_theme_constant_override("outline_size", 6)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
-
-
-func _logo_line(text: String, pos: Vector2, fs: int, color: Color) -> void:
-	var glow := _label(text, pos, fs, Color(color.r, color.g, color.b, 0.35), 360)
-	glow.add_theme_color_override("font_outline_color", Color(color.r, color.g, color.b, 0.3))
-	glow.add_theme_constant_override("outline_size", 22)
-	logo.add_child(glow)
-	var l := _label(text, pos, fs, color.lightened(0.35), 360)
-	l.add_theme_color_override("font_outline_color", color.darkened(0.55))
-	l.add_theme_constant_override("outline_size", 8)
-	logo.add_child(l)
-
-
-func _draw_rain() -> void:
-	for d in _drops:
-		rain.draw_line(Vector2(d.x, d.y), Vector2(d.x - 3, d.y + 14 * d.z), Color(0.7, 0.8, 1.0, 0.28 * d.z), 1.0)
-
-
 func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	for i in _drops.size():
-		var d: Vector3 = _drops[i]
-		d.y += 520.0 * d.z * delta
-		d.x -= 90.0 * d.z * delta
-		if d.y > 720:
-			d = Vector3(randf_range(-60, 440), -90, d.z)
-		_drops[i] = d
-	rain.queue_redraw()
 	if mode == "title":
-		# neon flicker
-		var f := 1.0
-		var ph := fmod(_t, 4.3)
-		if ph > 3.9 and ph < 4.05:
-			f = 0.35
-		elif ph > 4.1 and ph < 4.16:
-			f = 0.5
-		logo.modulate = Color(f, f, f, 1.0)
-		tap_label.modulate.a = 0.45 + 0.55 * absf(sin(_t * 2.4))
+		logo.rotation = 0.03 * sin(_t * PI)
+		logo.scale = Vector2.ONE * _logo_k * (1.0 + 0.02 * absf(sin(_t * TAU)))
+		tap_label.modulate.a = 0.55 + 0.45 * absf(sin(_t * 2.4))
+		_dance_t -= delta
+		if _dance_t <= 0.0:   # a new dancer every few bars
+			_dance_t = 4.0
+			var c: Node3D = main.world.customer
+			c.dress(randi() % 8)
+			c.position = main.world.SPOT
+			c.visible = true
+			c.pose = "dance"
+			c.mood("open")
+			c.style = [0, 1, 3, 5].pick_random()
 
 
 func hide_all() -> void:
+	if mode in ["title", "menu", "opening"]:
+		main.world.customer.visible = false
+		main.world.party_to = 0.0
 	visible = false
 	mode = ""
-	if menu_panel:
-		menu_panel.queue_free()
-		menu_panel = null
+	if page:
+		page.queue_free()
+		page = null
 	for c in opening_root.get_children():
 		c.queue_free()
 
@@ -173,23 +106,31 @@ func bottom_y() -> float:
 func _base(dim_a: float, show_logo: bool) -> void:
 	hide_all()
 	visible = true
-	art.visible = true
-	dim.color.a = dim_a
+	dim.color = Color(0.14, 0.08, 0.3, dim_a)
 	logo.visible = show_logo
 	tap_label.visible = false
+
+
+## Nothing but the empty shop behind a card.
+func backdrop() -> void:
+	hide_all()
+
+
+var _logo_k: float = 0.4
 
 
 func show_title() -> void:
 	_base(0.0, true)
 	mode = "title"
+	main.world.party_to = 1.0
+	_dance_t = 0.0
 	tap_label.visible = true
-	tap_label.text = "탭해서 출근하기" if not bool(main.save["opening_seen"]) else "탭해서 이어하기 · NIGHT %d" % mini(int(main.save["unlocked"]), main.NIGHTS.size())
-	tap_label.position.y = minf(600.0, bottom_y() - 44.0)
-	logo.position.y = -20
+	tap_label.text = "탭해서 출근하기" if not bool(main.save["opening_seen"]) else "탭해서 이어하기"
+	tap_label.position.y = bottom_y() - 74.0
+	_logo_k = 318.0 / logo.texture.get_width()
+	logo.position = Vector2(180, 448)
 	logo.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(logo, "position:y", maxf(0.0, top_y() + 4.0), 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(logo, "modulate:a", 1.0, 0.8)
+	create_tween().tween_property(logo, "modulate:a", 1.0, 0.5)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -198,19 +139,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if mode == "title":
 			get_viewport().set_input_as_handled()
-			_title_tap()
+			SoundManager.play_fever()
+			if bool(main.save["opening_seen"]):
+				show_menu()
+			else:
+				show_opening()
 		elif mode == "opening":
 			get_viewport().set_input_as_handled()
 			_opening_next()
-
-
-func _title_tap() -> void:
-	SoundManager.play_chime()
-	if not bool(main.save["opening_seen"]):
-		show_opening()
-	else:   # continue: straight to the latest night's intro card
-		hide_all()
-		main.show_night_intro(mini(int(main.save["unlocked"]), main.NIGHTS.size()))
 
 
 # ---------------------------------------------------------------- opening
@@ -221,56 +157,52 @@ var _op_y: float = 0.0
 
 func show_opening() -> void:
 	_base(0.97, false)
-	art.visible = false
 	mode = "opening"
 	opening_step = 0
 	var top := top_y()
 	var skip := Button.new()
-	skip.text = "건너뛰기 ▶▶"
+	skip.text = "건너뛰기"
 	skip.theme = theme_ui
-	skip.add_theme_font_size_override("font_size", 12)
-	skip.position = Vector2(250, top + 4)
-	skip.size = Vector2(100, 30)
+	skip.add_theme_font_size_override("font_size", 13)
+	skip.position = Vector2(262, top + 6)
+	skip.size = Vector2(90, 38)
 	skip.pressed.connect(_finish_opening)
 	opening_root.add_child(skip)
-	# fit all three panels + captions between the skip button and the bottom edge
-	var need := 0.0
-	for o in OPENING:
-		need += (load(o[0]) as Texture2D).get_height() * 0.5 + 58.0
-	var avail := bottom_y() - (top + 40.0)
-	_op_scale = 0.5 * minf(1.0, (avail - 3 * 58.0) / (need - 3 * 58.0))
-	_op_y = top + 40.0
+	var tex: Texture2D = load(OPENING[0][0])   # fit three panels and captions under the button
+	var avail := bottom_y() - (top + 52.0)
+	_op_scale = minf(330.0 / tex.get_width(), (avail / 3.0 - 48.0) / tex.get_height())
+	_op_y = top + 52.0
 	_show_panel(0)
 
 
 func _show_panel(i: int) -> void:
-	var y := _op_y
 	var s := Sprite2D.new()
 	s.texture = load(OPENING[i][0])
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	s.centered = false
 	s.scale = Vector2(_op_scale, _op_scale)
-	Pixel.setup(s)
 	var w := s.texture.get_width() * _op_scale
 	var h := s.texture.get_height() * _op_scale
-	_op_y += h + 58.0
-	var target := Vector2(180 - w * 0.5, y)
+	var target := Vector2(180 - w * 0.5, _op_y)
 	s.position = target + Vector2(24 if i % 2 == 0 else -24, 0)
 	s.modulate.a = 0.0
 	opening_root.add_child(s)
 	var frame := ColorRect.new()   # thin cream comic border (sprite-local texture px)
 	frame.position = Vector2(-8, -8)
 	frame.size = s.texture.get_size() + Vector2(16, 16)
-	frame.color = Color(0.95, 0.93, 0.88)
+	frame.color = Style.CREAM
 	frame.show_behind_parent = true
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.add_child(frame)
-	var cap := _label(OPENING[i][1], Vector2(0, y + h + 5), 12, Color(0.95, 0.92, 0.85), 360)
-	cap.size.y = 52
+	var cap := Style.label(OPENING[i][1], 12, Style.CREAM)
+	cap.position = Vector2(0, _op_y + h + 6)
+	cap.size = Vector2(360, 40)
 	cap.modulate.a = 0.0
 	opening_root.add_child(cap)
+	_op_y += h + 48.0
 	var tw := create_tween()
-	tw.tween_property(s, "position", target, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(s, "modulate:a", 1.0, 0.35)
+	tw.tween_property(s, "position", target, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(s, "modulate:a", 1.0, 0.25)
 	tw.tween_property(cap, "modulate:a", 1.0, 0.3)
 	SoundManager.play_whoosh()
 
@@ -286,114 +218,131 @@ func _opening_next() -> void:
 func _finish_opening() -> void:
 	if mode != "opening":
 		return
+	var first := not bool(main.save["opening_seen"])
 	main.save["opening_seen"] = true
 	main.save_game()
-	show_menu()
+	if first:   # straight to work the first time
+		hide_all()
+		main.show_night_intro(1)
+	else:
+		show_menu()
 
 
-# ---------------------------------------------------------------- menu
+# ---------------------------------------------------------------- pages
 
-func _paper_panel() -> PanelContainer:
+## A cream sheet with a title tab and the wallet, sized to its content and centred.
+func _open_page(title: String, build: Callable) -> void:
+	_base(0.62, false)
+	mode = "menu"
 	var p := PanelContainer.new()
 	p.theme = theme_ui
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.96, 0.92, 0.82)
-	ps.set_corner_radius_all(12)
-	ps.set_content_margin_all(12)
-	ps.border_color = Color(0.35, 0.22, 0.14)
-	ps.set_border_width_all(3)
-	ps.shadow_color = Color(0, 0, 0, 0.45)
-	ps.shadow_size = 10
-	p.add_theme_stylebox_override("panel", ps)
-	p.custom_minimum_size = Vector2(320, 0)
-	return p
-
-
-func _ink(text: String, fs: int, color := Color(0.3, 0.18, 0.12)) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", fs)
-	l.add_theme_color_override("font_color", color)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(290, 0)
-	return l
-
-
-func _open_paper(build: Callable) -> void:
-	_base(0.6, false)
-	mode = "menu"
-	menu_panel = _paper_panel()
+	p.add_theme_stylebox_override("panel", Style.box(Style.CREAM, 22, 12, 4, 4))
+	page = p
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
-	menu_panel.add_child(box)
+	box.add_theme_constant_override("separation", 8)
+	p.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var t := Style.label(title, 23)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	var purse := PanelContainer.new()
+	purse.add_theme_stylebox_override("panel", Style.box(Style.INK, 12, 6, 0))
+	purse.add_child(Style.label(" $%d " % int(main.save["wallet"]), 15, Style.GOLD))
+	head.add_child(purse)
 	build.call(box)
-	add_child(menu_panel)
-	var p := menu_panel
 	p.modulate.a = 0.0
+	add_child(p)
 	await get_tree().process_frame
-	if not is_instance_valid(p) or p != menu_panel:
+	if not is_instance_valid(p) or p != page:
 		return
 	p.reset_size()
 	var top := top_y() + 6.0
-	var avail := bottom_y() - top - 6.0
-	menu_panel.position = Vector2(20, top + maxf(0.0, (avail - menu_panel.size.y) * 0.3))
-	menu_panel.modulate.a = 0.0
-	create_tween().tween_property(menu_panel, "modulate:a", 1.0, 0.2)
+	p.position = Vector2(180 - p.size.x * 0.5, top + maxf(0.0, (bottom_y() - top - 6.0 - p.size.y) * 0.45))
+	p.modulate.a = 1.0
+	p.pivot_offset = p.size * 0.5
+	p.scale = Vector2(0.94, 0.94)
+	p.create_tween().tween_property(p, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## A picture button: art on top, name, small line. art = icon id or a ready Control.
+func _tile(art: Variant, name_text: String, sub: String, col: Color, px: Vector2, pic: float) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = px
+	b.focus_mode = Control.FOCUS_NONE
+	Style.paint(b, col)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_top = 5
+	v.offset_bottom = -9
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	v.add_child(Style.icon(art, pic) if art is String else art)
+	v.add_child(Style.label(name_text, 13))
+	if sub != "":
+		v.add_child(Style.label(sub, 11, Color(Style.INK, 0.75)))
+	return b
+
+
+func _grid(box: VBoxContainer, columns: int) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = columns
+	g.add_theme_constant_override("h_separation", 7)
+	g.add_theme_constant_override("v_separation", 7)
+	box.add_child(g)
+	return g
 
 
 func show_menu() -> void:
-	var compact := bottom_y() - top_y() < 700.0
-	_open_paper(func(box: VBoxContainer):
-		box.add_child(_ink("근무 일지", 22))
-		var total_stars := 0
-		for k in main.save["stars"]:
-			total_stars += int(main.save["stars"][k])
-		box.add_child(_ink("1챕터 · 첫 번째 주   ★ %d/%d   지갑 $%d" % [total_stars, main.NIGHTS.size() * 3, int(main.save["wallet"])], 12, Color(0.45, 0.32, 0.22)))
+	var tall := bottom_y() - top_y() >= 700.0
+	_open_page("근무 일지", func(box: VBoxContainer):
+		var g := _grid(box, 3)
+		var px := Vector2(104, 138 if tall else 124)
+		var pic := 68.0 if tall else 56.0
 		var unlocked := int(main.save["unlocked"])
 		for i in main.NIGHTS.size():
 			var n: int = i + 1
-			var b := _list_button(42 if compact else 48)
-			if n <= unlocked:
-				var st := int(main.save["stars"].get(str(n), 0))
-				var best := int(main.save["best"].get(str(n), 0))
-				b.text = "NIGHT %d · %s\n%s   %s" % [n, main.NIGHTS[i]["title"], "★".repeat(st) + "☆".repeat(3 - st), ("최고 팁 $%d" % best) if best > 0 else "새로운 밤!"]
+			var open := n <= unlocked
+			var st := int(main.save["stars"].get(str(n), 0))
+			var b := _tile(main.NIGHTS[i]["icon"] if open else "lock", main.NIGHTS[i]["title"] if open else "NIGHT %d" % n,
+				("★".repeat(st) + "☆".repeat(3 - st)) if open else "", NIGHT_COLORS[i], px, pic)
+			b.disabled = not open
+			if open:
 				b.pressed.connect(func(): _go_night(n))
-			else:
-				b.text = "NIGHT %d · ???\n이전 밤을 끝내면 열려요" % n
-				b.disabled = true
-			box.add_child(b)
-		var extra := HBoxContainer.new()
-		extra.add_theme_constant_override("separation", 5)
-		box.add_child(extra)
-		var daily := _list_button(46)
-		daily.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if unlocked > main.DAILY_UNLOCK:
-			daily.text = "오늘의 영수증\n" + ("최고 $%d" % main.daily_best() if main.daily_best() > 0 else "오늘 아직 안 함")
-			daily.pressed.connect(func(): _go_night(main.DAILY_NIGHT))
-		else:
-			daily.text = "오늘의 영수증\nNIGHT %d 끝내면 열림" % main.DAILY_UNLOCK
-			daily.disabled = true
-		extra.add_child(daily)
-		var endless := _list_button(46)
-		endless.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if unlocked > main.NIGHTS.size():
-			endless.text = "끝없는 밤\n최고 %d명" % int(main.save["endless_best"])
-			endless.pressed.connect(func(): _go_night(main.ENDLESS_NIGHT))
-		else:
-			endless.text = "끝없는 밤\nNIGHT %d 끝내면 열림" % main.NIGHTS.size()
-			endless.disabled = true
-		extra.add_child(endless)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 5)
-		box.add_child(row)
-		for pair in [["가게 상점", show_shop], ["설정", show_settings], ["오프닝", show_opening], ["타이틀", show_title]]:
-			var sb := _small_button(pair[0])
-			sb.pressed.connect(func():
+				if n == mini(unlocked, main.NIGHTS.size()) and st == 0:
+					_badge(b, "NEW")
+			g.add_child(b)
+		var daily: bool = unlocked > main.DAILY_UNLOCK
+		var d := _tile("receipt" if daily else "lock", "오늘의 영수증", ("최고 $%d" % main.daily_best() if main.daily_best() > 0 else "매일 새 손님") if daily else "%d번째 밤 뒤" % main.DAILY_UNLOCK, Color(1, 0.95, 0.85), px, pic)
+		d.disabled = not daily
+		d.pressed.connect(func(): _go_night(main.DAILY_NIGHT))
+		g.add_child(d)
+		var endless: bool = unlocked > main.NIGHTS.size()
+		var e := _tile("moon" if endless else "lock", "끝없는 밤", "최고 %d명" % int(main.save["endless_best"]) if endless else "%d번째 밤 뒤" % main.NIGHTS.size(), Color(0.66, 0.6, 0.98), px, pic)
+		e.disabled = not endless
+		e.pressed.connect(func(): _go_night(main.ENDLESS_NIGHT))
+		g.add_child(e)
+		var row := _grid(box, 4)
+		for q in [["bag", "상점", show_shop, Style.PINK], ["gear", "설정", show_settings, Style.CYAN], ["comic", "오프닝", show_opening, Style.GOLD], ["disco", "타이틀", show_title, Color(0.75, 0.65, 1)]]:
+			var b := _tile(q[0], q[1], "", q[3], Vector2(76, 78 if tall else 70), 40.0 if tall else 34.0)
+			b.pressed.connect(func():
 				SoundManager.play_ui_click()
-				pair[1].call())
-			row.add_child(sb)
+				q[2].call())
+			row.add_child(b)
 	)
+
+
+func _badge(b: Control, text: String) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Style.box(Color(1, 0.25, 0.4), 9, 4, 3))
+	p.add_child(Style.label(text, 11, Color.WHITE))
+	p.position = Vector2(62, -7)
+	p.rotation = 0.14
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(p)
 
 
 func _go_night(n: int) -> void:
@@ -402,100 +351,144 @@ func _go_night(n: int) -> void:
 	main.show_night_intro(n)
 
 
-## Laser colours and beep sounds. Tap to buy, tap again to use.
+## A barcode with the laser across it, in the colours you would get.
+func _beam_art(id: String, h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(70, h)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var code: Node2D = Barcode.new()
+	code.setup(Vector2(44, h * 0.62), 5)
+	code.position = Vector2(35, h * 0.5)
+	c.add_child(code)
+	var beam := Node2D.new()
+	beam.position = Vector2(35, h * 0.5)
+	beam.rotation = -0.18
+	beam.draw.connect(func():
+		for i in 12:
+			var col: Color = Color.from_hsv(i / 12.0, 0.65, 1.0) if id == "rainbow" else (Laser.COLORS[id][mini(i / 5, 2)] as Color)
+			beam.draw_rect(Rect2(-36 + i * 6, -7, 6.5, 14), Color(col, 0.45))
+			beam.draw_rect(Rect2(-36 + i * 6, -3.5, 6.5, 7), col)
+		beam.draw_rect(Rect2(-36, -1, 72, 2), Color.WHITE))
+	c.add_child(beam)
+	return c
+
+
+## Laser colours and beep sounds. Tap to buy (you hear it at once), tap again to use.
 func show_shop() -> void:
-	var compact := bottom_y() - top_y() < 700.0
-	_open_paper(func(box: VBoxContainer):
-		box.add_child(_ink("가게 상점", 22))
-		box.add_child(_ink("받은 팁으로 스캐너를 꾸며요   지갑 $%d" % int(main.save["wallet"]), 12, Color(0.45, 0.32, 0.22)))
-		for u in main.D.SHOP:
-			var id: String = u["id"]
-			var slot: String = u["slot"]
-			var owned: bool = main.save["owned"].has(id)
-			var used: bool = str(main.save[slot]) == id
-			var b := _list_button(42 if compact else 48)
-			b.text = "%s · %s\n%s" % [u["name"], "쓰는 중 ✓" if used else ("바꾸기" if owned else "$%d" % u["cost"]), u["desc"]]
-			b.disabled = not owned and int(main.save["wallet"]) < int(u["cost"])
-			b.pressed.connect(func():
-				if not owned:
-					main.save["wallet"] = int(main.save["wallet"]) - int(u["cost"])
-					main.save["owned"].append(id)
-					SoundManager.play_buy()
-				main.save[slot] = id
-				main.save_game()
-				if slot == "voice":
-					for k in [7, 12, 16, 19]:
-						get_tree().create_timer((k - 7) * 0.025).timeout.connect(SoundManager.play_note.bind(k, id))
-				elif owned:
-					SoundManager.play_ui_click()
-				show_shop())
-			box.add_child(b)
-		var back := _small_button("돌아가기")
-		back.pressed.connect(show_menu)
-		box.add_child(back)
+	_open_page("상점", func(box: VBoxContainer):
+		for slot in ["laser", "voice"]:
+			var h := Style.label("레이저 색" if slot == "laser" else "삑 소리", 15, Style.SOFT)
+			h.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			box.add_child(h)
+			var g := _grid(box, 2)
+			for u in main.D.SHOP.filter(func(x): return x["slot"] == slot):
+				var id: String = u["id"]
+				var owned: bool = main.save["owned"].has(id)
+				var used: bool = str(main.save[slot]) == id
+				var poor: bool = not owned and int(main.save["wallet"]) < int(u["cost"])
+				var b := _tile(_beam_art(id, 52.0) if slot == "laser" else u["icon"], u["name"], "쓰는 중" if used else ("눌러서 쓰기" if owned else "$%d" % u["cost"]),
+					Style.GOLD if used else (Color(0.8, 0.95, 0.85) if owned else (Color(0.86, 0.83, 0.92) if poor else Color(1, 0.8, 0.88))), Vector2(158, 104), 52.0)
+				b.pressed.connect(func(): _shop_tap(u, owned, poor))
+				g.add_child(b)
+		_back(box)
 	)
 
 
-func _pct(v: float) -> String:
-	return "끔" if v <= 0.0 else "%d%%" % int(round(v * 100))
+func _shop_tap(u: Dictionary, owned: bool, poor: bool) -> void:
+	var slot: String = u["slot"]
+	var id: String = u["id"]
+	if slot == "voice":   # always let them hear it
+		for k in [9, 12, 16, 21]:
+			get_tree().create_timer((k - 9) * 0.03).timeout.connect(SoundManager.play_note.bind(k, id))
+	if poor:
+		if slot == "laser":
+			SoundManager.play_misread()
+		return
+	if not owned:
+		main.save["wallet"] = int(main.save["wallet"]) - int(u["cost"])
+		main.save["owned"].append(id)
+		SoundManager.play_buy()
+	elif slot == "laser":
+		SoundManager.play_ui_click()
+	main.save[slot] = id
+	main.save_game()
+	show_shop()
+
+
+func _back(box: VBoxContainer) -> void:
+	var b := Button.new()
+	b.text = "돌아가기"
+	b.custom_minimum_size = Vector2(0, 46)
+	b.focus_mode = Control.FOCUS_NONE
+	Style.paint(b, Style.CYAN)
+	b.pressed.connect(func():
+		SoundManager.play_ui_click()
+		show_menu())
+	box.add_child(b)
 
 
 func show_settings() -> void:
-	_open_paper(func(box: VBoxContainer):
-		box.add_child(_ink("설정", 22))
-		var steps := [1.0, 0.6, 0.3, 0.0]
-		var rows := [
-			["음악·빗소리", "vol_music"], ["효과음", "vol_sfx"],
-		]
-		for r in rows:
-			var b := _small_button("%s  %s" % [r[0], _pct(float(main.save[r[1]]))])
-			b.custom_minimum_size = Vector2(0, 42)
-			b.pressed.connect(func():
-				var cur := float(main.save[r[1]])
-				var idx := 0
-				for i in steps.size():
-					if absf(steps[i] - cur) < 0.01:
-						idx = i
-				main.save[r[1]] = steps[(idx + 1) % steps.size()]
-				main.apply_settings()
-				main.save_game()
-				SoundManager.play_ui_click()
-				b.text = "%s  %s" % [r[0], _pct(float(main.save[r[1]]))])
-			box.add_child(b)
-		var vib := _small_button("진동  " + ("켬" if SoundManager.haptics_enabled else "끔"))
-		vib.custom_minimum_size = Vector2(0, 42)
-		vib.pressed.connect(func():
-			SoundManager.haptics_enabled = not SoundManager.haptics_enabled
-			main.save_game()
-			vib.text = "진동  " + ("켬" if SoundManager.haptics_enabled else "끔"))
-		box.add_child(vib)
-		var sh := _small_button("화면 흔들림  " + ("켬" if bool(main.save["shake"]) else "끔"))
-		sh.custom_minimum_size = Vector2(0, 42)
-		sh.pressed.connect(func():
-			main.save["shake"] = not bool(main.save["shake"])
-			main.save_game()
-			sh.text = "화면 흔들림  " + ("켬" if bool(main.save["shake"]) else "끔"))
-		box.add_child(sh)
-		var back := _small_button("돌아가기")
-		back.pressed.connect(show_menu)
-		box.add_child(back)
+	_open_page("설정", func(box: VBoxContainer):
+		for r in [["음악", "vol_music"], ["효과음", "vol_sfx"]]:
+			box.add_child(_steps(r[0], r[1]))
+		box.add_child(_switch("진동", func(): return SoundManager.haptics_enabled, func(v): SoundManager.haptics_enabled = v))
+		box.add_child(_switch("화면 흔들림", func(): return bool(main.save["shake"]), func(v): main.save["shake"] = v))
+		_back(box)
 	)
 
 
-func _list_button(h: int) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, h)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 12)
-	return b
+## Name on the left, four volume blocks on the right.
+func _steps(text: String, key: String) -> Control:
+	var row := _row(text)
+	var blocks := []
+	var values := [0.0, 0.3, 0.6, 1.0]
+	var show := func():
+		for i in 4:
+			Style.paint(blocks[i], Style.PINK if i > 0 and float(main.save[key]) >= values[i] - 0.01 else (Style.SOFT.lightened(0.3) if i == 0 else Color(0.86, 0.83, 0.92)), 10)
+	for i in 4:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(46, 44)
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = "끔" if i == 0 else ""
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(func():
+			main.save[key] = values[i]
+			main.apply_settings()
+			main.save_game()
+			SoundManager.play_note(12, main.save["voice"])
+			show.call())
+		blocks.append(b)
+		row.add_child(b)
+	show.call()
+	return row
 
 
-func _small_button(t: String) -> Button:
+func _switch(text: String, read: Callable, write: Callable) -> Control:
+	var row := _row(text)
 	var b := Button.new()
-	b.text = t
+	b.custom_minimum_size = Vector2(96, 44)
 	b.focus_mode = Control.FOCUS_NONE
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 34)
-	b.add_theme_font_size_override("font_size", 12)
-	return b
+	var show := func():
+		b.text = "켬" if read.call() else "끔"
+		Style.paint(b, Style.PINK if read.call() else Color(0.86, 0.83, 0.92))
+	b.pressed.connect(func():
+		write.call(not read.call())
+		main.apply_settings()
+		main.save_game()
+		SoundManager.play_ui_click()
+		show.call())
+	show.call()
+	row.add_child(b)
+	return row
+
+
+func _row(text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(316, 0)
+	row.add_theme_constant_override("separation", 5)
+	var l := Style.label(text, 16)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	return row

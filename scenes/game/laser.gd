@@ -7,7 +7,6 @@ signal swept(from: Vector2, to: Vector2)
 signal lifted
 
 const Product := preload("res://scenes/game/product.gd")
-const Pixel := preload("res://scenes/pixel.gd")
 const TRAIL := 0.22
 const COLORS := {
 	"red": [Color(1, 0.18, 0.3), Color(1, 0.35, 0.8), Color(1, 0.85, 0.35)],
@@ -16,6 +15,7 @@ const COLORS := {
 	"rainbow": [],
 }
 
+var world: Node3D
 var enabled: bool = false
 var down: bool = false        # finger on the screen
 var cut: bool = false         # this stroke is over until the finger lifts
@@ -26,8 +26,10 @@ var bottom: float = 640.0
 
 var _trail: Array = []        # [pos, time]
 var _t: float = 0.0
-var _gun: Sprite2D
+var _gun := Vector2(180, 900)
 var _gun_down: float = 200.0
+var _aim: float = 0.0
+var _kick: float = 0.0
 var _dot: Sprite2D
 
 
@@ -40,12 +42,6 @@ func _ready() -> void:
 	_dot.material = add
 	_dot.visible = false
 	add_child(_dot)
-	_gun = Sprite2D.new()
-	_gun.texture = load("res://assets/gen/scanner.png")
-	_gun.scale = Vector2(0.5, 0.5)
-	_gun.offset = Vector2(0, -_gun.texture.get_height() * 0.5)
-	Pixel.setup(_gun)
-	add_child(_gun)
 
 
 func live() -> bool:
@@ -59,20 +55,28 @@ func color() -> Color:
 	return c[2] if chain >= 5 else (c[1] if chain >= 3 else c[0])
 
 
+## Recoil on every beep.
+func kick() -> void:
+	_kick = 1.0
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	while not _trail.is_empty() and _t - float(_trail[0][1]) > TRAIL:
 		_trail.pop_front()
+	_kick = maxf(0.0, _kick - delta * 9.0)
 	_gun_down = lerpf(_gun_down, 0.0 if enabled else 200.0, 1.0 - exp(-12.0 * delta))
-	var tx := 180.0 + (at.x - 180.0) * (0.35 if live() else 0.0)
-	_gun.position = Vector2(lerpf(_gun.position.x, tx, 1.0 - exp(-16.0 * delta)), bottom + 26.0 + _gun_down)
-	var aim := clampf((at.x - _gun.position.x) / 420.0, -0.5, 0.5) if live() else 0.0
-	_gun.rotation = lerp_angle(_gun.rotation, aim, 1.0 - exp(-16.0 * delta))
+	var tx := 180.0 + (at.x - 180.0) * (0.5 if live() else 0.0)
+	_gun = Vector2(lerpf(_gun.x, tx, 1.0 - exp(-16.0 * delta)), bottom - 22.0 + _gun_down + _kick * 9.0)
+	_aim = lerpf(_aim, clampf((at.x - _gun.x) / 260.0, -0.6, 0.6) if live() else 0.0, 1.0 - exp(-16.0 * delta))
+	world.gun.position = world.in_front(_gun, 4.0)
+	world.gun.rotation = Vector3(deg_to_rad(world.PITCH) - 0.25, 0, -_aim)
+	world.laser_at = at if live() else Vector2(180, 700)
 	_dot.visible = live()
 	_dot.position = at
 	var c := color()
 	_dot.modulate = Color(c, 0.8)
-	_dot.scale = Vector2.ONE * (0.55 + 0.07 * chain + 0.05 * sin(_t * 30.0))
+	_dot.scale = Vector2.ONE * (0.6 + 0.07 * mini(chain, 8) + 0.05 * sin(_t * 30.0))
 	queue_redraw()
 
 
@@ -80,13 +84,13 @@ func _draw() -> void:
 	var c := color()
 	for i in range(1, _trail.size()):
 		var v := 1.0 - (_t - float(_trail[i][1])) / TRAIL
-		draw_line(_trail[i - 1][0], _trail[i][0], Color(c, 0.4 * v), 18.0 * v)
-		draw_line(_trail[i - 1][0], _trail[i][0], Color(1, 0.95, 0.95, v), 4.0 * v)
+		draw_line(_trail[i - 1][0], _trail[i][0], Color(c, 0.4 * v), 20.0 * v)
+		draw_line(_trail[i - 1][0], _trail[i][0], Color(1, 0.95, 0.95, v), 5.0 * v)
 	if live():
-		var m := _gun.position + Vector2(0, -_gun.texture.get_height() * 0.5 + 10.0).rotated(_gun.rotation)
-		draw_colored_polygon(PackedVector2Array([m + Vector2(-9, 0), m + Vector2(9, 0), at + Vector2(24, 0), at + Vector2(-24, 0)]), Color(c, 0.2))
-		draw_line(at + Vector2(-25, 0), at + Vector2(25, 0), Color(c, 0.7), 7.0)
-		draw_line(at + Vector2(-25, 0), at + Vector2(25, 0), Color(1, 1, 1, 0.95), 2.5)
+		var m := _gun + Vector2(0, -34).rotated(_aim)
+		draw_colored_polygon(PackedVector2Array([m + Vector2(-16, 0), m + Vector2(16, 0), at + Vector2(26, 0), at + Vector2(-26, 0)]), Color(c, 0.24))
+		draw_line(at + Vector2(-27, 0), at + Vector2(27, 0), Color(c, 0.75), 8.0)
+		draw_line(at + Vector2(-27, 0), at + Vector2(27, 0), Color(1, 1, 1, 0.95), 3.0)
 
 
 func press(w: Vector2) -> void:

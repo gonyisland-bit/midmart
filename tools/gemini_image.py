@@ -1,5 +1,5 @@
 """Generate one image with the Gemini API (GEMINI_API_KEY). Prompt on stdin.
-usage: python -I tools/gemini_image.py OUT.png ASPECT [REF.png ...]"""
+usage: python -I -X utf8 tools/gemini_image.py OUT.png ASPECT [REF.png ...]"""
 import io, sys
 from google import genai
 from google.genai import types

@@ -1,6 +1,6 @@
 extends Node
 ## Test player: godot --path . -- --bot [--nights=7] [--from=1] [--speed=450] [--delay=0.8]
-##   [--wobble=0] [--slip=0.2] [--tap] [--careless] [--fast=1] [--shots=DIR]
+##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--fast=1] [--shots=DIR]
 ## Draws a nearest-first line at a finger speed (px/s). --tap pokes barcodes one by one instead,
 ## --careless ignores the phone and the cat. --fast runs the clock faster. Goes on after a failure.
 
@@ -21,6 +21,15 @@ var _state := ""
 var _idle := 0.0
 var _shot := {}
 var _t := 0.0
+var taps := 5.5             # taps per second when tapping is the way
+var _tap_t := 0.0
+
+
+func _poke(p: Vector2) -> void:
+	_tap_t = randf_range(0.8, 1.2) / taps
+	_at = p
+	main.laser.press(p)
+	main.laser.release()
 
 
 func _ready() -> void:
@@ -33,6 +42,7 @@ func _ready() -> void:
 			"--speed": speed = float(v)
 			"--delay": delay = float(v)
 			"--wobble": wobble = float(v)
+			"--taps": taps = float(v)
 			"--slip": slip = float(v)
 			"--fast": fast = float(v)
 			"--shots": main.shots_dir = v
@@ -73,7 +83,7 @@ func _process(delta: float) -> void:
 		main.start_night(main.night)
 	elif main.state == "result" and _idle > 1.0:
 		if _idle - delta <= 1.0:
-			print("NIGHT %d %s tips=%d served=%d angry=%d lines=%d longest=%d items=%d sec=%.0f" % [main.night, "WALK" if main.angry >= 3 else "done", main.tips, main.served, main.angry, main.lines, main.best_chain, main.sold.size(), _t])
+			print("NIGHT %d %s tips=%d served=%d angry=%d lines=%d longest=%d fever=%d items=%d sec=%.0f" % [main.night, "WALK" if main.angry >= 3 else "done", main.tips, main.served, main.angry, main.lines, main.best_chain, main.fevers, main.sold.size(), _t])
 			snap("n%d_9receipt" % main.night)
 		elif _idle > 1.6:
 			if main.night >= last:
@@ -89,6 +99,15 @@ func _process(delta: float) -> void:
 
 func _play(delta: float) -> void:
 	var laser: Node2D = main.laser
+	if main.phase == "fever":   # hammer away
+		_tap_t -= delta
+		if main.fever.hits >= 14:
+			snap("n%d_fever" % main.night)
+		if _tap_t <= 0.0 and not main.spill.items.is_empty():
+			var q: Node2D = main.spill.items.pick_random()
+			if q.landed():
+				_poke(q.position)
+		return
 	if main.phase != "play":
 		if main.phase == "leave" and main.strokes == 1:
 			snap("n%d_line" % main.night)
@@ -106,12 +125,32 @@ func _play(delta: float) -> void:
 		if main.chain > 0 and randf() < slip:
 			laser.release()
 			_wait = 0.4
-	if not main.spill.settled():
+	if main.glare_t > 0.3 and main.glare_t < 0.7:
+		snap("n%d_glare" % main.night)
+	if main.rage_t > 0.8 and main.rage_t < 1.4:
+		snap("n%d_rage" % main.night)
+	if careless and main.glare_t <= 0.0 and main.rage_t <= 0.0 and (main.goofs > 0.0 or randf() < 0.004):
+		_poke(main.world.face_point())   # and again, until they bang on the counter
+		return
+	if not main.spill.settled() and not main.tappy:
 		return
 	_wait -= delta
 	if _wait > 0.0:
 		return
-	var todo: Array = main.spill.items.filter(func(p): return not p.bad and not p.done)
+	var todo: Array = main.spill.items.filter(func(p): return not p.bad and p.landed())
+	if main.tappy:
+		_tap_t -= delta
+		if main.order["flood"] and todo.size() == 6:
+			snap("n%d_flood" % main.night)
+		if main.order["basket"] and main.chain == 2:
+			snap("n%d_basket" % main.night)
+		if _tap_t <= 0.0:
+			if not main.spill.waiting.is_empty() and todo.size() < 2:
+				_poke(main.spill.BASKET)
+			elif not todo.is_empty():
+				todo.sort_custom(func(a, b): return a.position.distance_to(_at) < b.position.distance_to(_at))
+				_poke(todo[0].position + Vector2(randfn(0, wobble * 4), randfn(0, wobble * 4)))
+		return
 	if todo.is_empty():
 		return
 	todo.sort_custom(func(a, b): return a.position.distance_to(_at) < b.position.distance_to(_at))
@@ -124,21 +163,21 @@ func _play(delta: float) -> void:
 	if not laser.down:
 		_at = p.position + Vector2(0, 32)
 		laser.press(_at)
-	var paw: Node2D = main.spill.paw
-	if not careless and paw.visible and absf(_at.y - paw.position.y) < 90.0 and _at.x > paw.position.x - 45.0 and p.position.x > paw.position.x - 30.0:
+	var paw: Vector2 = main.spill.paw
+	if not careless and main.spill.paw_on and absf(_at.y - paw.y) < 90.0 and _at.x > paw.x - 45.0 and p.position.x > paw.x - 30.0:
 		return   # wait for the cat
 	var dir := (p.position - _at).normalized()
 	if not careless:
 		for o in main.spill.items:
 			var away: Vector2 = _at - o.position
-			if (o.bad and away.length() < 46.0) or (o.done and not o.inside and away.length() < 34.0):
+			if o.bad and away.length() < 46.0:
 				dir += away.normalized() * 1.5
 	var step := minf(speed * delta, maxf(_at.distance_to(p.position), 3.0))
 	_at += dir.normalized() * step + Vector2(randfn(0, wobble), randfn(0, wobble))
 	laser.move(_at)
-	if main.chain == mini(3, main.order["kinds"].size() - 1) and _wait < -0.25:
+	if main.chain == mini(2, main.order["kinds"].size() - 1) and _wait < -0.25:
 		var tag := ""
 		for k in ["dark", "cat", "roll", "pair", "phone"]:
 			if main.order[k]:
 				tag += "_" + k
-		snap("n%d_play%s" % [main.night, tag])
+		snap("n%d_play%s%s" % [main.night, tag, "" if main.order["style"] == "spill" else "_" + main.order["style"]])

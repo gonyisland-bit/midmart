@@ -38,3 +38,9 @@ cut_*.png = 시트에서 잘라낸 조각. 주의: tools/make_sprites.py를 다�
 - gem_title.png -> assets/title_art.png; gem_opening.png (panels 2,3) + gem_opening1.png (panel 1, plain moon sign) -> assets/opening_1..3.png (tools/make_front_art.py)
 - gem_props.png -> assets/gen/microwave.png, microwave_on.png, tip_jar.png (tools/make_props.py): P2 heat request + tip jar
 - gem_scanner_gun.png -> assets/gen/scanner_gun.png (tools/make_gun.py): hand-scanner aim prototype
+
+## 병맛 3D 버전 (2026-12-22, Gemini gemini-3-pro-image)
+손님·물건·가게는 이제 코드로 만든 3D 모델이라 위의 픽셀 그림들은 게임에서 쓰지 않아요(원본만 보관, 자르는 도구는 삭제: git 기록 eddf341에 있음).
+- toy_icons.png -> assets/ui/*.png, toy_logo.png -> assets/ui/logo.png + web/logo.webp + assets/boot_splash.png
+- toy_opening1..3.png -> assets/opening_1..3.png, toy_icon.png -> icon.png
+- 다시 만들기: `python tools/make_toy_art.py`

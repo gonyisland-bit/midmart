@@ -2,7 +2,8 @@ extends Node2D
 ## A card in the middle of a dimmed screen: night intro, pause, and the paper receipt.
 
 const Barcode := preload("res://scenes/game/barcode.gd")
-const INK := Color(0.13, 0.1, 0.18)
+const Style := preload("res://scenes/style.gd")
+const INK := Style.INK
 const FADED := Color(0.5, 0.45, 0.55)
 
 var theme_ui: Theme
@@ -16,7 +17,7 @@ func _ready() -> void:
 	_dim = ColorRect.new()
 	_dim.position = Vector2(-400, -200)
 	_dim.size = Vector2(1160, 1100)
-	_dim.color = Color(0.027, 0.02, 0.07, 0.74)
+	_dim.color = Color(0.1, 0.05, 0.22, 0.6)
 	add_child(_dim)
 	visible = false
 
@@ -29,8 +30,10 @@ func close() -> void:
 
 
 ## lines = [[text, size, color], ...], buttons = [[text, callable], ...]
-func open(lines: Array, buttons: Array) -> void:
-	var box := _fresh(Color(0.09, 0.07, 0.17, 0.97), Color(1, 0.82, 0.42, 0.85), 14)
+func open(lines: Array, buttons: Array, icon := "") -> void:
+	var box := _fresh(Style.box(Style.CREAM, 20, 16, 4, 4))
+	if icon != "":
+		box.add_child(Style.icon(icon, 116))
 	for ln in lines:
 		box.add_child(_text(ln[0], ln[1], ln[2]))
 	_buttons(box, buttons)
@@ -40,7 +43,7 @@ func open(lines: Array, buttons: Array) -> void:
 ## The night as a paper receipt. d: title, rows [[name, price]], more, stats [[left, right]],
 ## score_name, score, best, stars (-1 = none), stamp, note, code
 func receipt(d: Dictionary, buttons: Array) -> void:
-	var box := _fresh(Color(0.965, 0.945, 0.895), Color(0.78, 0.74, 0.72), 2)
+	var box := _fresh(Style.box(Color(1, 0.99, 0.96), 4, 14, 4))
 	box.add_theme_constant_override("separation", 2)
 	box.add_child(_text("MIDNIGHT MART", 20, INK))
 	box.add_child(_text(d["title"], 12, FADED))
@@ -69,16 +72,10 @@ func receipt(d: Dictionary, buttons: Array) -> void:
 	_show(true)
 
 
-func _fresh(bg: Color, border: Color, radius: int) -> VBoxContainer:
+func _fresh(sb: StyleBox) -> VBoxContainer:
 	close()
 	_panel = PanelContainer.new()
 	_panel.theme = theme_ui
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(radius)
-	sb.set_content_margin_all(14)
-	sb.border_color = border
-	sb.set_border_width_all(2)
 	_panel.add_theme_stylebox_override("panel", sb)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -118,10 +115,11 @@ func _buttons(box: VBoxContainer, buttons: Array) -> void:
 			box.add_child(row)
 		var b := Button.new()
 		b.text = buttons[i][0]
-		b.custom_minimum_size = Vector2(0, 44 if i == 0 else 38)
+		b.custom_minimum_size = Vector2(0, 54 if i == 0 else 44)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 16 if i == 0 else 13)
+		b.add_theme_font_size_override("font_size", 19 if i == 0 else 14)
 		b.focus_mode = Control.FOCUS_NONE
+		Style.paint(b, [Style.PINK, Style.CYAN, Style.GOLD, Style.GOLD][mini(i, 3)])
 		var act: Callable = buttons[i][1]
 		b.pressed.connect(func():
 			SoundManager.play_ui_click()

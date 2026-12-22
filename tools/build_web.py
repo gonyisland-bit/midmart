@@ -39,7 +39,43 @@ if r.returncode != 0 or not (OUT / "index.pck").exists():
 
 html = OUT / "index.html"
 bg = base64.b64encode((ROOT / "web/loading_bg.webp").read_bytes()).decode()
-html.write_text(html.read_text(encoding="utf-8").replace("__LOADING_BG__", "data:image/webp;base64," + bg), encoding="utf-8")
+logo = base64.b64encode((ROOT / "web/logo.webp").read_bytes()).decode()
+html.write_text(html.read_text(encoding="utf-8").replace("__LOADING_BG__", "data:image/webp;base64," + bg)
+                .replace("__LOGO__", "data:image/webp;base64," + logo), encoding="utf-8")
+
+# Two repairs to Godot 4.7.2's web audio driver. If a new engine version changes these lines the build
+# stops here: test the sound (docs/PROPOSAL_P8.md) before dropping them.
+#  1. "add a bus at the end" arrives as -1, which the driver takes for "in front of Master". Master then
+#     loses its link to the speakers and the whole game is silent.
+#  2. Looping music restarts from an "ended" event, with a gap. The browser can loop it seamlessly.
+js = OUT / "index.js"
+code = js.read_text(encoding="utf-8")
+for old, new, count in [
+    ("if(index!==newBus.getId()){", "if(index>=0&&index!==newBus.getId()){", 1),
+    ("this._source.buffer=this.getSample().getAudioBuffer();",
+     'this._source.buffer=this.getSample().getAudioBuffer();this._source.loop=this.getSample().loopMode==="forward";', 2),
+]:
+    if code.count(old) != count:
+        sys.exit(f"web audio patch does not fit this engine version: {old}")
+    code = code.replace(old, new)
+js.write_text(code, encoding="utf-8", newline="\n")
+
+# Phones keep the game for offline play. Godot's worker leaves an old version on screen until every tab
+# is closed, so a new one here takes over at once and reloads the page it replaced.
+sw = OUT / "index.service.worker.js"
+code = sw.read_text(encoding="utf-8")
+for old, new in [
+    ("self.addEventListener('install', (event) => {", "self.addEventListener('install', (event) => {\n\tself.skipWaiting();"),
+    ("return Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)));",
+     "const old = keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME);\n"
+     "\t\t\treturn Promise.all(old.map((key) => caches.delete(key))).then(() => self.clients.claim()).then(() => {\n"
+     "\t\t\t\tif (old.length) self.clients.matchAll({ type: 'window' }).then((all) => all.forEach((c) => c.navigate(c.url).catch(() => {})));\n"
+     "\t\t\t});"),
+]:
+    if code.count(old) != 1:
+        sys.exit(f"service worker patch does not fit this engine version: {old}")
+    code = code.replace(old, new)
+sw.write_text(code, encoding="utf-8", newline="\n")
 
 # Godot writes the favicon at the project icon's full 1024 px (~0.8 MB): a tab icon needs 192.
 try:

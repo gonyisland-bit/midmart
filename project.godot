@@ -14,7 +14,7 @@ config/name="Midnight Mart: Beep!"
 run/main_scene="res://scenes/shift.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"
-boot_splash/bg_color=Color(0.043, 0.039, 0.078, 1)
+boot_splash/bg_color=Color(0.145, 0.086, 0.302, 1)
 boot_splash/image="res://assets/boot_splash.png"
 boot_splash/stretch_mode=4
 boot_splash/use_filter=true
@@ -37,7 +37,7 @@ window/handheld/orientation=1
 
 [gui]
 
-theme/custom_font="res://assets/fonts/NanumGothic-Bold.ttf"
+theme/custom_font="res://assets/fonts/NanumSquareNeo-Heavy.ttf"
 
 [input_devices]
 
@@ -48,5 +48,17 @@ pointing/emulate_mouse_from_touch=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
 textures/canvas_textures/default_texture_filter=0
 textures/vram_compression/import_etc2_astc=true
+
+[shader_globals]
+
+party={
+"type": "float",
+"value": 0.0
+}
+beat={
+"type": "float",
+"value": 0.0
+}

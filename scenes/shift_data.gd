@@ -2,70 +2,78 @@ extends RefCounted
 ## Static content: products, nights, regulars and their story lines, upgrades.
 
 const ITEMS := [
-	{"id": "milk", "name": "바나나우유", "price": 1.80, "tex": "res://assets/item_milk.png"},
-	{"id": "onigiri", "name": "삼각김밥", "price": 1.50, "tex": "res://assets/item_onigiri.png"},
-	{"id": "chips", "name": "감자칩", "price": 2.20, "tex": "res://assets/item_chips.png"},
-	{"id": "ramen", "name": "컵라면", "price": 1.70, "tex": "res://assets/item_ramen.png"},
-	{"id": "coffee_can", "name": "캔커피", "price": 1.40, "tex": "res://assets/gen/goods_coffee_can.png"},
-	{"id": "sandwich", "name": "샌드위치", "price": 3.20, "tex": "res://assets/gen/goods_sandwich.png"},
-	{"id": "bento", "name": "도시락", "price": 4.90, "tex": "res://assets/gen/goods_bento.png"},
-	{"id": "choco", "name": "초코바", "price": 1.20, "tex": "res://assets/gen/goods_choco.png"},
-	{"id": "water", "name": "생수", "price": 0.90, "tex": "res://assets/gen/goods_water.png"},
-	{"id": "hot_coffee", "name": "핫커피", "price": 2.50, "tex": "res://assets/gen/goods_hot_coffee.png"},
+	{"id": "milk", "name": "바나나우유", "price": 1.80},
+	{"id": "onigiri", "name": "삼각김밥", "price": 1.50},
+	{"id": "chips", "name": "감자칩", "price": 2.20},
+	{"id": "ramen", "name": "컵라면", "price": 1.70},
+	{"id": "coffee_can", "name": "캔커피", "price": 1.40},
+	{"id": "sandwich", "name": "샌드위치", "price": 3.20},
+	{"id": "bento", "name": "도시락", "price": 4.90},
+	{"id": "choco", "name": "초코바", "price": 1.20},
+	{"id": "water", "name": "생수", "price": 0.90},
+	{"id": "hot_coffee", "name": "핫커피", "price": 2.50},
 ]
 
 ## Chapter 1. Each night adds one new thing ("new": it always shows up with the third customer).
 ## items = (min, max) products per customer; phone / pair / roll / dark / cat = chance per customer;
 ## patience = multiplier; goals = tips for one, two and three stars (one star passes the night);
+## mix = ways a stranger may empty the basket (see STYLES); fever = beeps to fill the fever gauge;
 ## tune = semitones above C5 the beeps of one stroke climb through.
 const NIGHTS := [
-	{"title": "첫 출근", "customers": 8, "items": Vector2i(3, 4), "phone": 0.0, "pair": 0.0, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 1.3, "goals": [400, 700, 950],
+	{"title": "첫 출근", "fever": 34, "icon": "milk", "mix": [], "customers": 8, "items": Vector2i(3, 4), "phone": 0.0, "pair": 0.0, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 1.15, "goals": [450, 900, 1250],
 		"new": "", "tag": "한 번에 쭉 이어 긁기", "tune": [7, 9, 12, 14, 16, 19, 21, 24],
 		"note": "손님이 물건을 와르르 쏟을 거야. 손가락을 떼지 말고 바코드를 쭉 이어 긁어 봐. 삑삑삑!",
-		"after": "첫 출근 수고했어! 한 줄로 다 이으면 보너스고, 연속으로 하면 보너스가 점점 커져."},
-	{"title": "단골의 밤", "customers": 9, "items": Vector2i(3, 5), "phone": 0.45, "pair": 0.0, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 1.15, "goals": [500, 850, 1150],
+		"after": "첫 출근 수고했어! 안 틀리고 쭉 찍으면 음악이 신나지다가... 가게가 난리 나지?"},
+	{"title": "단골의 밤", "fever": 40, "icon": "phone", "mix": ["flood"], "customers": 9, "items": Vector2i(3, 5), "phone": 0.45, "pair": 0.0, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 1.0, "goals": [650, 1200, 1900],
 		"new": "phone", "tag": "NEW! 손님 휴대폰", "tune": [4, 7, 9, 12, 16, 14, 19, 24],
 		"note": "가끔 휴대폰까지 같이 쏟는 손님이 있어. 그건 찍으면 안 돼. 살짝 돌아가.",
 		"after": "단골들이 새 알바 칭찬하더라. 팁 모이면 가게 상점에서 레이저 색도 바꿔 봐."},
-	{"title": "비 오는 밤", "customers": 10, "items": Vector2i(4, 5), "phone": 0.25, "pair": 0.65, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 1.0, "goals": [650, 1150, 1500],
+	{"title": "비 오는 밤", "fever": 46, "icon": "pair", "mix": ["flood", "shape"], "customers": 10, "items": Vector2i(4, 5), "phone": 0.25, "pair": 0.65, "roll": 0.0, "dark": 0.0, "cat": 0.0, "patience": 0.88, "goals": [700, 1250, 2000],
 		"new": "pair", "tag": "NEW! 1+1 상품", "tune": [9, 12, 16, 14, 19, 16, 21, 24],
 		"note": "비 오는 날은 1+1 행사야. 노란 딱지 붙은 둘을 바로 이어서 찍으면 손님이 팁을 더 줘.",
 		"after": "비 오는 밤인데 잘 버텼네. 그런데 박 할아버지가 이상한 얘기를 하시더라."},
-	{"title": "야근족 러시", "customers": 12, "items": Vector2i(4, 6), "phone": 0.25, "pair": 0.2, "roll": 0.7, "dark": 0.0, "cat": 0.0, "patience": 0.86, "goals": [850, 1450, 1950],
+	{"title": "야근족 러시", "fever": 52, "icon": "roll", "mix": ["flood", "shape", "grid"], "customers": 12, "items": Vector2i(4, 6), "phone": 0.25, "pair": 0.2, "roll": 0.7, "dark": 0.0, "cat": 0.0, "patience": 0.76, "goals": [800, 1450, 2400],
 		"new": "roll", "tag": "NEW! 굴러다니는 물건", "tune": [0, 7, 12, 7, 16, 12, 19, 24],
 		"note": "목요일 밤엔 야근족이 몰려와. 급하게 쏟아서 물건이 막 굴러다녀. 어디로 갈지 보고 이어.",
 		"after": "러시를 버티다니! 새벽 4시 44분쯤 가게 불이 깜빡였다던데... 기분 탓이겠지?"},
-	{"title": "깜빡이는 불빛", "customers": 12, "items": Vector2i(4, 6), "phone": 0.25, "pair": 0.2, "roll": 0.2, "dark": 0.45, "cat": 0.0, "patience": 0.75, "goals": [900, 1550, 2050],
+	{"title": "깜빡이는 불빛", "fever": 56, "icon": "bulb", "mix": ["flood", "basket", "shape"], "customers": 12, "items": Vector2i(4, 6), "phone": 0.25, "pair": 0.2, "roll": 0.2, "dark": 0.45, "cat": 0.0, "patience": 0.68, "goals": [850, 1500, 2500],
 		"new": "dark", "tag": "NEW! 정전", "tune": [0, 4, 7, 11, 12, 16, 19, 23],
 		"note": "요즘 형광등이 자꾸 나가. 불이 꺼지면 레이저로 비춰서 찾아. 4시 44분을 조심하고.",
 		"after": "CCTV에 4시 44분마다 문 앞에 누가 서 있어. 들어오진 않고..."},
-	{"title": "고양이의 밤", "customers": 13, "items": Vector2i(4, 6), "phone": 0.2, "pair": 0.25, "roll": 0.2, "dark": 0.15, "cat": 0.6, "patience": 0.7, "goals": [850, 1500, 2000],
+	{"title": "고양이의 밤", "fever": 60, "icon": "paw", "mix": ["flood", "basket", "grid"], "customers": 13, "items": Vector2i(4, 6), "phone": 0.2, "pair": 0.25, "roll": 0.2, "dark": 0.15, "cat": 0.6, "patience": 0.62, "goals": [900, 1500, 2450],
 		"new": "cat", "tag": "NEW! 고양이 앞발", "tune": [12, 7, 9, 14, 12, 16, 19, 24],
 		"note": "고양이가 심심한가 봐. 앞발을 쓱 뻗으면 지나갈 때까지 기다리거나 돌아가.",
 		"after": "무사히 넘겼네. 내일은... 그 손님이 들어오는 날이야."},
-	{"title": "새벽 4시 44분", "customers": 14, "items": Vector2i(5, 7), "phone": 0.25, "pair": 0.3, "roll": 0.3, "dark": 0.25, "cat": 0.3, "patience": 0.66, "goals": [1200, 2000, 2700],
+	{"title": "새벽 4시 44분", "fever": 64, "icon": "ghost", "mix": ["flood", "basket", "shape"], "customers": 14, "items": Vector2i(5, 7), "phone": 0.25, "pair": 0.3, "roll": 0.3, "dark": 0.25, "cat": 0.3, "patience": 0.56, "goals": [1100, 1900, 2800],
 		"new": "", "tag": "마지막 밤", "tune": [9, 12, 11, 16, 14, 17, 21, 24],
 		"note": "4시 44분 손님이 오면 놀라지 말고, 평소처럼 계산해 줘. 그게 다야.",
 		"after": "1주일 동안 고생 많았어. 그 손님, 이제 편히 갔을 거야. 넌 진짜 우리 가게 식구야."},
 ]
 ## Endless mode, unlocked after night 7: less patience and more things with every customer.
-const ENDLESS := {"title": "끝없는 밤", "customers": 9999, "items": Vector2i(4, 6), "phone": 0.25, "pair": 0.25, "roll": 0.25, "dark": 0.2, "cat": 0.25, "patience": 0.8, "goals": [],
+const ENDLESS := {"title": "끝없는 밤", "endless": true, "fever": 56, "icon": "moon", "mix": ["flood", "basket", "shape", "grid"], "customers": 9999, "items": Vector2i(4, 6), "phone": 0.25, "pair": 0.25, "roll": 0.25, "dark": 0.2, "cat": 0.25, "patience": 0.68, "goals": [],
 	"new": "", "tag": "화난 손님 3명까지 버티기", "tune": [7, 9, 12, 14, 16, 19, 21, 24],
 	"note": "오늘은 문 닫을 때까지 계속이야. 몇 명이나 받을 수 있을까?", "after": ""}
 ## Daily receipt: the same ten customers for everybody on one date.
-const DAILY := {"title": "오늘의 영수증", "customers": 10, "items": Vector2i(4, 6), "phone": 0.3, "pair": 0.3, "roll": 0.25, "dark": 0.2, "cat": 0.25, "patience": 0.8, "goals": [],
+const DAILY := {"title": "오늘의 영수증", "fever": 56, "icon": "receipt", "mix": ["flood", "basket", "shape", "grid"], "customers": 10, "items": Vector2i(4, 6), "phone": 0.3, "pair": 0.3, "roll": 0.25, "dark": 0.2, "cat": 0.25, "patience": 0.68, "goals": [],
 	"new": "", "tag": "오늘은 모두에게 같은 손님이 와요", "tune": [4, 7, 9, 12, 14, 16, 19, 24],
 	"note": "매일 다른 손님 열 명이야. 몇 번이든 다시 해도 되고, 제일 높은 점수만 남겨 줄게.", "after": "내일은 또 다른 손님들이 와. 출근 도장 잊지 말고!"}
 ## First-time line for each thing that can happen on the counter.
 const CAPTIONS := {
-	"phone": "손님 휴대폰은 찍지 마세요",
+	"flood": "우르르! 톡톡 연타로 찍어요",
+	"basket": "느릿느릿... 바구니를 톡톡 쳐서 털어요",
+	"phone": "휴대폰은 찍지 마세요",
 	"pair": "1+1은 둘을 바로 이어서!",
 	"roll": "굴러다녀요! 움직임을 보고",
 	"dark": "정전! 레이저로 비춰서 찾아요",
 	"cat": "고양이 앞발 조심",
 }
 
-## Regulars: look = customer art index. patience / tip = multipliers, more = extra products,
+## How the products get onto the counter: spill (all at once), flood (many small ones, tapping is
+## fine), basket (one by one, tap the basket to hurry), shape (laid out as a picture), grid.
+const GLARE := ["앗, 눈부셔요!", "제 얼굴엔 바코드 없어요!", "눈! 내 눈!", "저 파는 거 아니에요!"]
+const RAGE := ["아 진짜!!", "제대로 좀 찍어요!", "못 참아!!"]
+
+## Regulars: look = customer art index. patience / tip = multipliers, style = how they empty the basket,
 ## roll = always spills things that roll, habit = shown by their name. likes = product ids they usually buy.
 ## story[night] = [arrive line, leave line]; lines = generic visits.
 const REGULARS := [
@@ -75,27 +83,27 @@ const REGULARS := [
 			3: ["부장님이 또 보고서를 엎었어요. 도시락이요", "알바님 덕분에 버텨요"],
 			5: ["저... 사표 쓸까 봐요", "응원해 줘서 고마워요. 진짜로요"],
 			7: ["저 이직했어요! 이제 낮에 다녀요. 마지막 야근 기념!", "가끔 밤에 놀러 올게요"]}},
-	{"name": "하은", "look": 1, "patience": 1.0, "tip": 1.0, "more": 1, "habit": "많이 삼", "likes": ["choco", "ramen", "milk"],
+	{"name": "하은", "look": 1, "patience": 1.0, "tip": 1.0, "style": "flood", "habit": "우르르 쏟음", "likes": ["choco", "ramen", "milk"],
 		"lines": ["시험 기간이라 밤새요", "초코바는 제 연료예요", "도서관 문 닫아서 왔어요"],
 		"story": {2: ["시험 기간이에요... 오늘 밤새요", "합격하면 한턱낼게요!"],
 			4: ["초코바 두 개요. 아니 세 개요", "내일 마지막 시험이에요. 화이팅!"],
 			6: ["시험 끝났어요!! 오늘은 그냥 놀러 왔어요", "고양이 사진 찍어도 돼요?"]}},
-	{"name": "택배 준호", "look": 2, "patience": 1.0, "tip": 1.1, "roll": true, "habit": "막 쏟음", "likes": ["water", "onigiri", "coffee_can"],
+	{"name": "택배 준호", "look": 2, "patience": 1.0, "tip": 1.1, "roll": true, "habit": "막 굴림", "likes": ["water", "onigiri", "coffee_can"],
 		"lines": ["마지막 코스예요", "오늘 물량 장난 아니에요", "잠깐 쉬어 가요"],
 		"story": {1: ["배달 마지막 코스예요. 물 하나요", "운전 조심할게요!"],
 			3: ["비 와서 길이 미끄러워요", "알바님도 퇴근길 조심해요"],
 			5: ["요즘 4시 44분쯤 가게 앞에 누가 서 있던데... 아는 분이에요?", "기분 탓이겠죠?"]}},
-	{"name": "소라", "look": 3, "patience": 1.1, "tip": 1.0, "habit": "느긋함", "likes": ["hot_coffee", "sandwich", "milk"],
+	{"name": "소라", "look": 3, "patience": 1.1, "tip": 1.0, "style": "shape", "habit": "예쁘게 늘어놓음", "likes": ["hot_coffee", "sandwich", "milk"],
 		"lines": ["마감 전날 밤엔 핫커피죠", "그림 그리다 왔어요", "여기 조명 좋아요"],
 		"story": {2: ["마감 전날 밤엔 핫커피죠", "이 가게 분위기, 그려 보고 싶어요"],
 			4: ["이 가게 그려도 돼요? 창가 자리가 예뻐서요", "다 그리면 보여 드릴게요"],
 			6: ["가게 그림 완성했어요! 그런데 그림 속 문 앞에 누가 서 있더라고요", "제가 그린 기억이 없는데..."]}},
-	{"name": "간호사 미나", "look": 4, "patience": 0.95, "tip": 1.2, "habit": "꼼꼼함", "likes": ["bento", "water", "sandwich"],
+	{"name": "간호사 미나", "look": 4, "patience": 0.95, "tip": 1.2, "style": "grid", "habit": "줄 맞춰 놓음", "likes": ["bento", "water", "sandwich"],
 		"lines": ["야간 근무 끝났어요", "병원 앞 편의점은 너무 붐벼서요", "따뜻한 게 먹고 싶어요"],
 		"story": {3: ["병원 야간 근무 끝났어요. 따뜻한 커피 있죠?", "알바님도 밤샘이죠? 우리 동지네요"],
 			5: ["4시 44분엔 병원도 이상하게 조용해져요", "오늘은 꼭 4시 전에 퇴근하세요"],
 			7: ["오늘 그 손님 오죠? 무서워하지 마요. 슬픈 분일 거예요", "잘 배웅해 줘요"]}},
-	{"name": "박 할아버지", "look": 5, "patience": 1.35, "tip": 0.9, "habit": "천천히", "likes": ["milk", "onigiri", "choco"],
+	{"name": "박 할아버지", "look": 5, "patience": 1.35, "tip": 0.9, "style": "basket", "habit": "아주 천천히 꺼냄", "likes": ["milk", "onigiri", "choco"],
 		"lines": ["잠이 안 와서 나왔지", "고양이는 잘 있나?", "젊은이 수고가 많아"],
 		"story": {1: ["잠이 안 와서 나왔지. 고양이는 잘 있나?", "밤에 혼자 고생이 많아"],
 			4: ["이 자리가 옛날엔 작은 구멍가게였어", "그때 주인이... 아니다, 다음에 얘기하지"],
@@ -122,12 +130,12 @@ const LINES_ANGRY := ["아 너무 느려요!", "됐어요, 그냥 갈게요", "�
 
 ## The shop sells looks and sounds, not power: every night stays a fair test.
 const SHOP := [
-	{"slot": "laser", "id": "red", "name": "빨강 레이저", "desc": "처음 받은 스캐너", "cost": 0},
-	{"slot": "laser", "id": "mint", "name": "민트 레이저", "desc": "시원한 바다색", "cost": 1200},
-	{"slot": "laser", "id": "violet", "name": "보라 레이저", "desc": "네온사인 색", "cost": 2500},
-	{"slot": "laser", "id": "rainbow", "name": "무지개 레이저", "desc": "이을 때마다 색이 바뀜", "cost": 5000},
-	{"slot": "voice", "id": "beep", "name": "기본 삑", "desc": "편의점 그 소리", "cost": 0},
-	{"slot": "voice", "id": "chip", "name": "오락기", "desc": "동글동글한 전자음", "cost": 800},
-	{"slot": "voice", "id": "box", "name": "오르골", "desc": "맑고 길게 울림", "cost": 1800},
-	{"slot": "voice", "id": "meow", "name": "야옹", "desc": "고양이가 대신 삑", "cost": 3500},
+	{"slot": "laser", "id": "red", "name": "빨강", "desc": "처음 받은 스캐너", "cost": 0},
+	{"slot": "laser", "id": "mint", "name": "민트", "desc": "시원한 바다색", "cost": 1200},
+	{"slot": "laser", "id": "violet", "name": "보라", "desc": "네온사인 색", "cost": 2500},
+	{"slot": "laser", "id": "rainbow", "name": "무지개", "desc": "이을 때마다 색이 바뀜", "cost": 5000},
+	{"slot": "voice", "id": "beep", "icon": "scanner", "name": "기본 삑", "desc": "편의점 그 소리", "cost": 0},
+	{"slot": "voice", "id": "chip", "icon": "console", "name": "오락기", "desc": "동글동글한 전자음", "cost": 800},
+	{"slot": "voice", "id": "box", "icon": "musicbox", "name": "오르골", "desc": "맑고 길게 울림", "cost": 1800},
+	{"slot": "voice", "id": "meow", "icon": "cat", "name": "야옹", "desc": "고양이가 대신 삑", "cost": 3500},
 ]

@@ -2,6 +2,7 @@ extends Node2D
 ## Juice helpers: floating text, sparks, camera trauma shake, hit-stop.
 
 var cam: Camera2D
+var world: Node3D             # shakes along
 var shake_enabled: bool = true
 var trauma: float = 0.0
 var _shake_t: float = 0.0
@@ -14,8 +15,8 @@ func label(text: String, pos: Vector2, fs: int, color: Color, w := 0.0, align :=
 	l.position = pos
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.07, 0.05, 0.09))
-	l.add_theme_constant_override("outline_size", 4)
+	l.add_theme_color_override("font_outline_color", Color(0.13, 0.07, 0.24))
+	l.add_theme_constant_override("outline_size", 6)
 	if w > 0.0:
 		l.size = Vector2(w, fs + 6)
 		l.horizontal_alignment = align
@@ -70,7 +71,7 @@ func ring(pos: Vector2, color: Color, radius := 48.0, dur := 0.3) -> void:
 ## Big centred callout (night title, one-line bonus): punches in, hangs, fades up.
 func big_text(text: String, y: float, color: Color, fs := 30) -> void:
 	var l := label(text, Vector2(0, y), fs, color, 360, HORIZONTAL_ALIGNMENT_CENTER)
-	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_constant_override("outline_size", 14)
 	l.z_index = 5
 	l.pivot_offset = Vector2(180, fs * 0.6)
 	l.scale = Vector2(2.2, 2.2)
@@ -84,6 +85,45 @@ func big_text(text: String, y: float, color: Color, fs := 30) -> void:
 	tw.chain().tween_property(l, "position:y", y - 30.0, 0.3)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.3)
 	tw.chain().tween_callback(l.queue_free)
+
+
+## Paper bits over the whole counter.
+func confetti() -> void:
+	var p := CPUParticles2D.new()
+	p.position = Vector2(180, 250)
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = 46
+	p.lifetime = 1.3
+	p.direction = Vector2(0, -1)
+	p.spread = 75.0
+	p.initial_velocity_min = 160.0
+	p.initial_velocity_max = 420.0
+	p.gravity = Vector2(0, 620)
+	p.angular_velocity_min = -500.0
+	p.angular_velocity_max = 500.0
+	p.scale_amount_min = 4.0
+	p.scale_amount_max = 8.0
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	g.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75])
+	g.colors = PackedColorArray([Color(1, 0.35, 0.75), Color(0.3, 0.92, 0.95), Color(1, 0.86, 0.3), Color(0.6, 1, 0.5)])
+	p.color_initial_ramp = g
+	add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+func flash(color: Color) -> void:
+	var r := ColorRect.new()
+	r.position = Vector2(-400, -200)
+	r.size = Vector2(1160, 1100)
+	r.color = color
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(r)
+	var tw: Tween = r.create_tween()
+	tw.tween_property(r, "color:a", 0.0, 0.35)
+	tw.tween_callback(r.queue_free)
 
 
 func shake(amount: float) -> void:
@@ -112,3 +152,4 @@ func _process(delta: float) -> void:
 	if trauma == 0.0:
 		cam.offset = Vector2.ZERO
 		cam.rotation = 0.0
+	world.shake(cam.offset)

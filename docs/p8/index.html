@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한 줄 삑 병맛 3D 시안</title>
+<meta name="claude:search" content="미드나잇 마트 한 줄 삑 게임의 개편 시안. 지금 버전 평가, 픽셀풍과 병맛 3D 비교 그림, 아이디어별 채택 여부, 삑 피버 흐름과 메뉴 개편을 한 페이지로 정리한 게임 기획 문서.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
+<style>
+:root{color-scheme:dark;--v:#2a1c52;--d:#160d31;--p:#ff4fc3;--c:#4fe3ea;--y:#ffd84d;--w:#fff6ec}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--v);color:var(--w);font:17px/1.6 "Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2,h3,b.n{font-family:Jua,"Malgun Gothic",sans-serif;font-weight:400;line-height:1.1;margin:0}
+h1{font-size:clamp(36px,6vw,52px)}h2{font-size:32px;margin-bottom:18px}h3{font-size:21px;margin-bottom:4px}p{margin:0;max-width:62ch}
+.in{max-width:1160px;margin:auto;padding:44px 20px}
+.hero{background:var(--d)}.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:40px;align-items:center}
+.hero p{margin-top:16px;font-size:18px}img{display:block;width:100%;border-radius:18px}
+.pink{background:var(--p);color:#2b0620}.cy{background:var(--c);color:#07282b}.dk{background:var(--d)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:26px 34px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.row{display:grid;grid-template-columns:86px minmax(0,1fr);gap:16px;padding:14px 0;border-top:2px solid #ffffff22}
+.row b{font-family:Jua;font-weight:400;font-size:18px;color:var(--y)}.row b.x{color:#b9a9e6}
+.bar{display:flex;gap:4px;margin:6px 0 22px}.bar div{padding:16px 12px;font-family:Jua;color:#2b0620;background:var(--y);flex:1}.bar div:nth-child(3){flex:2.2;background:#2b0620;color:var(--y);font-size:22px}
+@media(max-width:760px){.hero .in{grid-template-columns:minmax(0,1fr)}.hero img{max-width:330px;margin:auto}.bar{flex-direction:column}.row{grid-template-columns:62px minmax(0,1fr)}}
+</style></head><body>
+<section class="hero"><div class="in"><div><h1>병맛 3D로 바꾸고,<br>삑 피버를 넣어요</h1>
+<p>긋는 손맛은 남기고, 그 위에 터지는 순간을 얹는 개편이에요. 콩알 몸에 국수 팔을 단 손님이 춤추고, 눈 달린 삼각김밥이 바코드를 내밀어요.</p>
+<p>그림은 방향을 잡으려고 그린 시안이에요. 실제 게임 화면은 이 느낌을 3D로 직접 만들어요.</p></div>
+<img src="conceptB.webp" alt="병맛 3D 시안: 넥타이를 맨 콩알 손님이 디스코 조명 아래 춤추고, 눈 달린 상품들이 계산대에 놓인 화면"></div></section>
+<section class="pink"><div class="in"><h2>지금 버전 평가</h2><div class="g">
+<div><h3>남길 것: 긋는 손맛</h3><p>부드럽고 바로 이해돼요. 핵심 조작은 그대로 둬요.</p></div>
+<div><h3>문제 1: 소리</h3><p>아이폰은 무음 스위치를 켜면 웹 게임 소리를 막아요. 이게 가장 유력한 원인이라 무음이어도 들리게 바꿔요.</p></div>
+<div><h3>문제 2: 터지는 순간이 없음</h3><p>잘해도 숫자만 올라요. 한 판의 높낮이가 평평해서 반복으로 느껴져요.</p></div>
+<div><h3>문제 3: 글자뿐인 메뉴</h3><p>밤 7개와 상점 물건 8개가 같은 네모 버튼이라 구분이 안 돼요.</p></div></div></div></section>
+<section><div class="in"><h2>픽셀이냐, 병맛 3D냐</h2><div class="two"><div><img src="conceptA.webp" alt="픽셀풍 강화 시안"><h3 style="margin-top:12px">픽셀 강화</h3><p>익숙하고 예쁘지만, 춤 하나마다 그림을 여러 장 새로 그려야 해요.</p></div>
+<div><img src="conceptB.webp" alt="병맛 3D 시안"><h3 style="margin-top:12px;color:var(--y)">병맛 3D 채택</h3><p>몸이 있으니 춤, 브레이크댄스, 눈 가리기, 발 구르기를 전부 움직임으로 만들어요. 한눈에 기억에 남아요.</p></div></div></div></section>
+<section class="cy"><div class="in"><h2>삑 피버: 게이지가 차면 가게가 클럽이 돼요</h2>
+<div class="bar"><div>연속으로 삑</div><div>음악이 한 겹씩 쌓임</div><div>피버! 9초 마구 연타</div><div>팁 정산</div></div>
+<p>피버 동안은 물건이 계속 쏟아지고, 톡톡 두드리든 쓸어 담든 닿으면 다 찍혀요. 실수도 시간 제한도 없어요. 손님과 뒤쪽 실루엣 댄서들이 박자에 맞춰 춤춰요.</p></div></section>
+<section class="dk"><div class="in"><h2>끄적인 아이디어, 이렇게 골랐어요</h2>
+<div class="row"><b>채택</b><div><h3>손님마다 다른 꺼내기</h3><p>하은은 간식을 우르르 쏟아서 연타로 해결. 박 할아버지는 하나씩 느릿느릿 꺼내니 바구니를 두드려 털어요. 화가 소라는 하트나 별 모양으로 늘어놔요.</p></div></div>
+<div class="row"><b>채택</b><div><h3>연속이면 신나는 음악</h3><p>잘 이을수록 드럼과 베이스가 붙고, 피버에서 댄스곡으로 넘어가요.</p></div></div>
+<div class="row"><b>채택</b><div><h3>춤추는 손님과 백댄서</h3><p>평소엔 까딱까딱, 피버엔 난리. 브레이크댄스도 있어요.</p></div></div>
+<div class="row"><b>채택</b><div><h3>얼굴에 쏘면 눈 가리기</h3><p>팔로 얼굴을 막고 찡그려요. 피버 중에는 오히려 좋아해요.</p></div></div>
+<div class="row"><b>줄여서</b><div><h3>실수가 쌓이면 분노</h3><p>스캔을 막으면 답답하기만 해요. 대신 계산대를 쾅 내리쳐서 물건이 튀어 올라 자리가 바뀌게 해요.</p></div></div>
+<div class="row"><b class="x">뺌</b><div><h3>바구니 들어 올리기</h3><p>긋기와 헷갈리는 새 조작이라, 같은 재미를 바구니 두드리기로 바꿨어요.</p></div></div></div></section>
+<section><div class="in"><h2>메뉴는 그림으로</h2><div class="g"><div><h3>밤 고르기</h3><p>밤마다 대표 그림 카드. 휴대폰, 1+1, 전구, 고양이처럼 그날 나오는 것이 바로 보여요.</p></div><div><h3>상점</h3><p>레이저는 실제 빛 색으로, 소리는 그림으로 보여 주고 누르면 바로 들려줘요.</p></div><div><h3>타이틀</h3><p>가게 안에서 손님들이 실제로 까딱거리는 살아 있는 화면이에요.</p></div></div></div></section>
+</body></html>

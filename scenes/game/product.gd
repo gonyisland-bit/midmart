@@ -1,31 +1,41 @@
 extends Node2D
-## One thing lying on the counter after the customer spills their basket: a product with a
-## barcode, or something that is not for sale (the customer's phone). Origin = its barcode.
+## One thing on the counter: a product with a barcode, or something that is not for sale (the
+## customer's phone). The game sees a point on the screen (= the barcode); the toy you see is a
+## 3D model standing at that point.
 
-const Barcode := preload("res://scenes/game/barcode.gd")
-const Pixel := preload("res://scenes/pixel.gd")
-const FIT := 80.0
-const LAND := 0.38          # seconds from the basket to the counter
+const Goods := preload("res://scenes/world/goods.gd")
+const Kit := preload("res://scenes/world/kit.gd")
+const LAND := 0.38          # seconds from the customer's hands to the counter
+const LEAN := -0.62
 
+var world: Node3D
 var kind: Dictionary        # entry of ITEMS; empty for a phone
 var bad: bool = false       # not for sale
 var pair: int = -1          # 1+1 deal: both halves share a number
 var done: bool = false
-var stroke: int = -1        # which stroke scanned it
 var inside: bool = false    # the laser is on it right now (must leave before it counts again)
 var home: Vector2
 var vel: Vector2 = Vector2.ZERO
 var ghost: bool = false
+var small: float = 1.0
+var hop: float = 1.0        # how high it flies in
 var age: float = 0.0
 
 var _from: Vector2
 var _turn: float
 var _spin: float
 var _phase: float
-var _pop: float = 0.0
-var _body: Node2D
-var _glow: Sprite2D
-var _code: Node2D
+var _model: MeshInstance3D
+var _code: MeshInstance3D
+var _pupils: Array = []
+var _shadow: MeshInstance3D
+var _bag_t: float = -1.0
+var _at0: Vector3
+var _size0: float
+var _code_id: int
+
+static var _shadow_mesh: PlaneMesh
+static var _shadow_mat: StandardMaterial3D
 
 
 func setup(k: Dictionary, from: Vector2, to: Vector2, delay: float, turn: float, spin: float, phase: float) -> void:
@@ -40,51 +50,61 @@ func setup(k: Dictionary, from: Vector2, to: Vector2, delay: float, turn: float,
 
 
 func _ready() -> void:
-	var shadow := Node2D.new()
-	shadow.draw.connect(func(): shadow.draw_circle(Vector2.ZERO, 30.0, Color(0.04, 0.01, 0.1, 0.4)))
-	shadow.scale = Vector2(1, 0.3)
-	shadow.position = Vector2(3, 24)
-	add_child(shadow)
-	_body = Node2D.new()
-	add_child(_body)
-	_glow = Sprite2D.new()
-	_glow.texture = glow_texture()
-	_glow.modulate = Color(0.3, 1, 0.6, 0.0)
-	_glow.position = Vector2(0, -12)
-	_body.add_child(_glow)
-	var s := Sprite2D.new()
-	s.texture = load("res://assets/gen/phone.png" if bad else kind["tex"])
-	var ts := s.texture.get_size()
-	var f := (68.0 if bad else FIT) / maxf(ts.y, ts.x * 0.92)
-	s.scale = Vector2(f, f)
-	s.position = Vector2(0, 0 if bad else -12)
-	Pixel.setup(s)
-	_body.add_child(s)
+	var id: String = "phone" if bad else kind["id"]
+	_model = MeshInstance3D.new()
+	_model.mesh = Goods.mesh(id)
+	_model.material_override = Kit.material()
+	_model.rotation_order = EULER_ORDER_XYZ
+	world.add_child(_model)
+	var f: Array = Goods.face_at[id]
+	for s in [-1.0, 1.0]:
+		var p := MeshInstance3D.new()
+		p.mesh = Goods.pupils()
+		p.material_override = Kit.material(false)
+		p.position = Vector3(f[2] * s, f[1], f[0] + 0.06)
+		_model.add_child(p)
+		_pupils.append(p)
 	if not bad:
-		_code = Barcode.new()
-		_code.setup(Vector2(38, 17), hash(kind["id"]) + int(home.x * 7.0))
-		_body.add_child(_code)
-		if pair >= 0:
-			var tag := Label.new()
-			tag.text = "1+1"
-			tag.add_theme_font_size_override("font_size", 13)
-			tag.add_theme_color_override("font_color", Color(0.16, 0.07, 0.2))
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(1, 0.83, 0.3)
-			sb.set_corner_radius_all(4)
-			sb.content_margin_left = 5
-			sb.content_margin_right = 5
-			tag.add_theme_stylebox_override("normal", sb)
-			tag.position = Vector2(8, -58)
-			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_body.add_child(tag)
-	_update(0.0)
+		_code_id = absi(hash(kind["id"])) + int(home.x)
+		_code = MeshInstance3D.new()
+		_code.mesh = Goods.sticker(_code_id, false)
+		_code.material_override = Kit.material(false)
+		_code.position.z = f[0] + 0.025
+		_model.add_child(_code)
+	if pair >= 0:
+		var tag := Label3D.new()
+		tag.text = "1+1"
+		tag.font_size = 72
+		tag.outline_size = 34
+		tag.modulate = Color(0.16, 0.07, 0.2)
+		tag.outline_modulate = Color(1, 0.85, 0.25)
+		tag.pixel_size = 0.0045
+		tag.position = Vector3(0.38, 0.66, 0.35)
+		tag.no_depth_test = true
+		_model.add_child(tag)
+	if _shadow_mesh == null:
+		_shadow_mesh = PlaneMesh.new()
+		_shadow_mat = StandardMaterial3D.new()
+		_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shadow_mat.albedo_color = Color(0.08, 0.03, 0.2, 0.55)
+		_shadow_mat.albedo_texture = glow_texture()
+	_shadow = MeshInstance3D.new()
+	_shadow.mesh = _shadow_mesh
+	_shadow.material_override = _shadow_mat
+	world.add_child(_shadow)
+	_update()
+
+
+func _exit_tree() -> void:
+	_model.queue_free()
+	_shadow.queue_free()
 
 
 static var _glow_tex: GradientTexture2D
 
 
-## Soft round light, shared by every glow in the game.
+## Soft round light, shared by the laser dot and the shadows.
 static func glow_texture() -> GradientTexture2D:
 	if _glow_tex == null:
 		_glow_tex = GradientTexture2D.new()
@@ -106,45 +126,81 @@ func landed() -> bool:
 
 func advance(delta: float, area: Rect2) -> void:
 	age += delta
-	_pop = maxf(0.0, _pop - delta * 5.0)
 	if vel != Vector2.ZERO and landed() and not done:
 		home += vel * delta
-		_turn += vel.x * delta * 0.03
+		_turn += vel.x * delta * 0.035
 		if home.x < area.position.x or home.x > area.end.x:
 			vel.x = -vel.x
 			home.x = clampf(home.x, area.position.x, area.end.x)
 		if home.y < area.position.y or home.y > area.end.y:
 			vel.y = -vel.y
 			home.y = clampf(home.y, area.position.y, area.end.y)
-	_update(delta)
+	_update()
 
 
-func _update(_delta: float) -> void:
-	visible = age >= 0.0
+## Jump to another spot (the customer banged on the counter).
+func leap(to: Vector2) -> void:
+	_from = position
+	home = to
+	_spin = sin(_turn) * 0.2 + (TAU if to.x > position.x else -TAU)
+	age = 0.0
+
+
+func _update() -> void:
+	var shown := age >= 0.0
+	_model.visible = shown
+	_shadow.visible = shown
+	if not shown:
+		return
 	var u := clampf(age / LAND, 0.0, 1.0)
-	var e := 1.0 - pow(1.0 - u, 3.0)
-	position = _from.lerp(home, e) + Vector2(0, -36.0 * sin(u * PI))
-	_body.rotation = lerpf(_spin, sin(_turn) * 0.32, e)
-	_body.scale = Vector2.ONE * (1.0 + _pop * 0.24)
-	if ghost and not done:
-		_body.modulate.a = 0.52 + 0.42 * sin(age * 2.4 + _phase)
+	var e := 1.0 - pow(1.0 - u, 2.0)
+	position = _from.lerp(home, e)
+	var lift := 1.5 * hop * sin(u * PI)
+	if ghost:
+		lift += 0.12 + 0.1 * sin(age * 2.4 + _phase)
+	var ground: Vector3 = world.at(position)
+	var depth: float = (ground - world.EYE).length()
+	var size := 0.72 * small * pow(depth / 9.3, 0.8)
+	var squash := 1.0 + 0.3 * sin(clampf((age - LAND) / 0.22, 0.0, 1.0) * PI) if age < LAND + 0.22 else 1.0
+	var groove: float = world.party * 0.16 * sin(world.beat * PI + _phase)
+	_model.position = ground + Vector3(0, lift, 0)
+	_model.rotation = Vector3(LEAN, 0, -lerpf(_spin, sin(_turn) * 0.24 + groove, e))
+	_model.scale = Vector3(size * squash, size * (2.0 - squash), size * squash)
+	_shadow.position = ground - Vector3(0, 0.42, 0)
+	_shadow.scale = Vector3.ONE * size * (0.75 - 0.25 * sin(u * PI))
+	var look := (world.laser_at as Vector2) - position
+	look = look.limit_length(60.0) / 60.0
+	for i in 2:
+		var f: Array = Goods.face_at["phone" if bad else kind["id"]]
+		_pupils[i].position = Vector3(f[2] * (i * 2 - 1) + look.x * 0.045, f[1] - look.y * 0.045, f[0] + 0.06)
 
 
-func scan(stroke_id: int) -> void:
+## Beep! It jumps for joy and dives into the bag by itself.
+func scan() -> void:
 	done = true
-	stroke = stroke_id
-	_pop = 1.0
-	_body.modulate.a = 1.0
-	_glow.modulate.a = 0.75
-	_code.set_scanned()
+	vel = Vector2.ZERO
+	_at0 = _model.position
+	_size0 = _model.scale.z
+	_bag_t = 0.0
+	_shadow.visible = false
+	if _code:
+		_code.mesh = Goods.sticker(_code_id, true)
+	for p in _pupils:
+		p.scale = Vector3(1.5, 1.5, 1.0)
 
 
-## Hop into the bag after payment.
-func fly_to(target: Vector2, delay: float) -> void:
-	var start := position
-	var tw: Tween = create_tween()
-	tw.tween_interval(delay)
-	tw.tween_method(func(v: float):
-		position = start.lerp(target, v) + Vector2(0, -70.0 * sin(v * PI))
-		scale = Vector2.ONE * (1.0 - v * 0.65), 0.0, 1.0, 0.26)
-	tw.tween_callback(queue_free)
+func _process(delta: float) -> void:
+	if _bag_t < 0.0:
+		return
+	_bag_t += delta
+	var up := clampf(_bag_t / 0.14, 0.0, 1.0)
+	var go := clampf((_bag_t - 0.14) / 0.3, 0.0, 1.0)
+	var top := _at0 + Vector3(0, 0.6, 0.1)
+	var goal: Vector3 = world.bag.position + Vector3(0, 0.9, 0)
+	_model.position = _at0.lerp(top, 1.0 - pow(1.0 - up, 2.0)) if go <= 0.0 else top.lerp(goal, go * go) + Vector3(0, 1.1 * sin(go * PI), 0)
+	_model.rotation = Vector3(LEAN * (1.0 - go), go * TAU, _model.rotation.z)
+	var s := _size0 * (1.0 + 0.2 * sin(up * PI * 0.8)) * (1.0 - 0.5 * go)
+	_model.scale = Vector3.ONE * s
+	if go >= 1.0:
+		world.kick_bag()
+		queue_free()
