@@ -80,6 +80,9 @@ var fx: Node2D
 var guide: Node2D
 var card: Node2D
 
+var pose_t: float = 0.0        # the customer is busy with a photo or a snack
+var sold_now: int = 0           # beeps for this customer
+var on_sale: bool = false      # started with the half-price sticker: first stroke pays double
 var look: int = 0               # who is at the counter
 var bot: bool = false          # -- --bot (see game/bot.gd)
 var shots_dir: String = ""
@@ -110,6 +113,8 @@ func _ready() -> void:
 	guide = Guide.new()
 	guide.spill = spill
 	spill.add_child(guide)
+	spill.moved.connect(_on_moved)
+	spill.added.connect(_on_added)
 	laser = Laser.new()
 	laser.world = world
 	laser.pressed.connect(_on_pressed)
@@ -287,11 +292,15 @@ func _next_customer() -> void:
 	mistakes = 0
 	rage_t = 0.0
 	glare_t = 0.0
+	pose_t = 0.0
+	on_sale = false
+	sold_now = 0
 	stall_t = 0.4
-	tappy = order["flood"] or order["basket"]
+	tappy = order["flood"] or order["basket"] or order["crowd"]
 	tutorial = night == 1 and cust_index == 1
 	_update_hud()
 	look = order["reg"].get("look", order["who"].get("look", 6))
+	world.friends_on = order["crowd"]
 	await stage.customer_in(look, order["ghost"]).finished
 	if my != run_id:
 		return
@@ -359,7 +368,23 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 		return _cut(at, "야옹!", 0.1)
 	if p.bad:
 		return _cut(at, "그건 제 휴대폰인데요!", 0.16)
+	if p.shy:
+		SoundManager.play_fizz()
+		SoundManager.haptic(20)
+		fx.spark(p.position, Color(1, 0.95, 0.85))
+		fx.float_text(p.position + Vector2(0, -46), "치이익!", Color(1, 0.8, 0.75), 20)
+		spill.flee(p)
+		return true
 	spill.take(p)
+	if p.sale and sold_now == 0:
+		on_sale = true
+		fx.float_text(p.position + Vector2(0, -72), "첫 줄 팁 2배!", Color(1, 0.5, 0.55), 20)
+	sold_now += 1
+	if p.kind.has("gold"):
+		heat += float(_cfg()["fever"]) * float(p.kind["gold"])
+		fx.confetti()
+		fx.float_text(p.position + Vector2(0, -72), "황금! 게이지 쑥!", Color(1, 0.88, 0.35), 21)
+		SoundManager.play_buy()
 	sold.append([p.kind["name"], p.kind["price"]])
 	chain += 1
 	combo += 1
@@ -385,6 +410,28 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 		_paid()
 		return false
 	return true
+
+
+## Click! Something is somewhere else now.
+func _on_moved(p: Node2D) -> void:
+	pose_t = 0.75
+	world.customer.pose = "selfie"
+	world.customer.mood("happy")
+	world.customer.anger(0.0)
+	fx.flash(Color(1, 1, 1, 0.28))
+	fx.ring(p.position, Color(1, 0.75, 0.95), 40.0, 0.3)
+	SoundManager.play_shutter()
+	if randf() < 0.4:
+		stage.say(_who_name(), D.SNAP.pick_random())
+
+
+func _on_added(p: Node2D) -> void:
+	SoundManager.play_whoosh()
+	if order["sneak"]:
+		pose_t = 0.6
+		world.customer.pose = "give"
+		world.customer.mood("happy")
+		stage.say(_who_name(), D.SNEAK.pick_random())
 
 
 ## Combo and gauge drive the music, the customer's groove and the dancers in the back.
@@ -464,6 +511,8 @@ func _end_stroke() -> void:
 		return
 	strokes += 1
 	var pay := chain * 8 if tappy else chain * chain * 3
+	if on_sale and strokes == 1:
+		pay *= 2
 	cust_tip += pay
 	if chain > 1 and phase == "play":
 		fx.float_text(laser.at + Vector2(0, -70), "+$%d" % pay, Color(1, 0.85, 0.42), 20)
@@ -559,7 +608,7 @@ func _party() -> void:
 	fever.start()
 	await fever.over
 	phase = "leave"
-	fx.big_text("피버 +$%d" % (fever.hits * Fever.PAY + fever.hits / 10 * 20), 320, Color(1, 0.88, 0.42), 36)
+	fx.big_text("피버 +$%d" % fever.earned, 320, Color(1, 0.88, 0.42), 36)
 	_mood_up()
 	await _wait(0.7)
 
@@ -601,12 +650,13 @@ func _process(delta: float) -> void:
 	if phase == "fever":
 		return
 	rage_t = maxf(0.0, rage_t - delta)
+	pose_t = maxf(0.0, pose_t - delta)
 	if not clock_running and not tutorial and spill.settled():
 		clock_running = true
 	var stalling: bool = spill.stalling()
 	if stalling:   # their own slowness never counts against you; the basket asks to be tapped
 		stall_t += delta
-		if stall_t > 0.7:
+		if stall_t > 0.7 and order["basket"]:
 			stall_t = 0.0
 			world.kick_basket()
 			fx.float_text(Spill.BASKET + Vector2(0, -44), "톡톡!", Color(1, 0.9, 0.5), 22)
@@ -615,7 +665,7 @@ func _process(delta: float) -> void:
 			patience -= delta
 		var r := clampf(patience / patience_max, 0.0, 1.0)
 		stage.patience(r)
-		if rage_t <= 0.0 and glare_t <= 0.1:
+		if rage_t <= 0.0 and glare_t <= 0.1 and pose_t <= 0.0:
 			stage.mood("wait" if r < 0.35 else "normal")
 			world.customer.anger(clampf((0.35 - r) * 2.6, 0.0, 0.9))
 		if patience <= 0.0:

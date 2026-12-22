@@ -6,6 +6,7 @@ const SECONDS := 9.0
 const EVERY := 0.17
 const MOST := 11
 const PAY := 3
+const GOLD_PAY := 15
 const TUNE := [9, 12, 14, 16, 19, 16, 21, 19, 24, 21, 16, 14]
 const CHEERS := ["가즈아!", "삑삑삑!", "미쳤다!", "흔들어!", "춤춰!", "대박!"]
 
@@ -14,6 +15,7 @@ signal over
 var main: Node2D
 var on: bool = false
 var hits: int = 0
+var earned: int = 0
 var left: float = 0.0
 var _drop_t: float = 0.0
 
@@ -21,6 +23,7 @@ var _drop_t: float = 0.0
 func start() -> void:
 	on = true
 	hits = 0
+	earned = 0
 	left = SECONDS
 	_drop_t = 0.0
 	main.world.party_to = 1.0
@@ -48,7 +51,7 @@ func _process(delta: float) -> void:
 	_drop_t -= delta
 	if _drop_t <= 0.0 and left > 0.5 and main.spill.items.size() < MOST:
 		_drop_t = EVERY
-		main.spill.drop(main.D.ITEMS.pick_random())
+		main.spill.drop(main.D.GOLD if randf() < 0.06 else main.D.ITEMS.pick_random())
 	if left <= 0.0:
 		stop()
 		over.emit()
@@ -57,7 +60,11 @@ func _process(delta: float) -> void:
 func hit(p: Node2D) -> void:
 	hits += 1
 	main.spill.take(p)
-	main.tips += PAY
+	var gold: bool = p.kind.has("gold")
+	earned += GOLD_PAY if gold else PAY
+	main.tips += GOLD_PAY if gold else PAY
+	if gold:
+		main.fx.float_text(p.position, "+$%d" % GOLD_PAY, Color(1, 0.88, 0.35), 24)
 	main.stage.tips = main.tips
 	main.sold.append([p.kind["name"], p.kind["price"]])
 	main.laser.chain = 1 + hits % 8
@@ -71,6 +78,7 @@ func hit(p: Node2D) -> void:
 	main.stage.count(hits)
 	if hits % 10 == 0:
 		main.tips += 20
+		earned += 20
 		main.world.customer.style += 1
 		main.fx.confetti()
 		main.fx.big_text("%d연타! %s" % [hits, CHEERS.pick_random()], 330, Color(1, 0.88, 0.42), 30)

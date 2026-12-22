@@ -22,7 +22,7 @@ static func schedule(night: int, total: int) -> Array:
 	for s in D.STORY.get(night, []):
 		place.call(float(s[1]), {"kind": "story", "r": s[0]})
 		used[s[0]] = true
-	var others := range(D.REGULARS.size()).filter(func(r): return not used.has(r))
+	var others := range(D.REGULARS.size()).filter(func(r): return not used.has(r) and int(D.REGULARS[r].get("from", 1)) <= night)
 	others.shuffle()
 	for i in total:
 		if plan[i].is_empty():
@@ -50,9 +50,16 @@ static func make(i: int, night: int, c: Dictionary, planned: Array, rng: RandomN
 	var style: String = reg.get("style", "spill")
 	if not who.has("r") and not ghost and not c["mix"].is_empty() and rng.randf() < 0.45:
 		style = c["mix"][rng.randi_range(0, c["mix"].size() - 1)]
-	var special: bool = style in ["flood", "basket"]
+	var special: bool = style in ["flood", "basket", "crowd"]
+	var extra := 0   # not on the counter at first
 	if style == "flood":
 		n = rng.randi_range(10, 12)
+	elif style == "crowd":
+		n = 22
+		extra = 11
+	elif style == "sneak":
+		extra = rng.randi_range(2, 3)
+		n += extra - 1
 	elif style == "shape":
 		n = maxi(n, 5)
 	if c.get("endless", false):
@@ -66,18 +73,30 @@ static func make(i: int, night: int, c: Dictionary, planned: Array, rng: RandomN
 			var want: String = likes[rng.randi_range(0, likes.size() - 1)]
 			it = D.ITEMS.filter(func(x): return x["id"] == want)[0]
 		kinds.append(it)
-	var o := {"who": who, "reg": reg, "kinds": kinds, "ghost": ghost, "seed": rng.randi(), "rolling": 0, "style": style, "flood": style == "flood", "basket": style == "basket"}
+	var o := {"who": who, "reg": reg, "kinds": kinds, "ghost": ghost, "seed": rng.randi(), "rolling": 0, "style": style, "extra": extra}
+	for s in ["flood", "basket", "selfie", "sneak", "crowd"]:
+		o[s] = style == s
 	var things := 0
 	for key in ["cat", "dark", "roll", "pair", "phone"]:
 		var chance: float = c[key]
 		var forced: bool = c["new"] == key and i == 2
 		if (key == "dark" and (ghost or (night in [5, 6] and i == int(D.GHOST_AT * (c["customers"] - 1))))) or (key == "roll" and reg.get("roll", false) and night >= 4):
 			forced = true
-		o[key] = (forced or (things < 2 and i > 0 and rng.randf() < chance)) and not (special and key != "phone") and not (style == "shape" and key == "roll")
+		o[key] = (forced or (things < 2 and i > 0 and rng.randf() < chance)) and not (special and key != "phone") and not (style in ["shape", "selfie", "sneak"] and key == "roll")
 		if o[key]:
 			things += 1
+	for key in ["gold", "sale", "cola"]:
+		o[key] = rng.randf() < c[key] and not special and not ghost and i > 0
+	o["sale"] = o["sale"] and not o["pair"]   # one deal at a time
+	if o["gold"]:   # from the back, so it never sits on a 1+1 pair
+		kinds[n - extra - 1] = D.GOLD
+	if o["cola"] and n - extra >= 4:
+		kinds[n - extra - 2] = D.COLA
+	else:
+		o["cola"] = false
 	if o["roll"]:
 		o["rolling"] = rng.randi_range(2, 3)
-	o["patience"] = (3.0 + n * (0.42 if style == "flood" else (1.25 if style == "basket" else 0.8)) + (0.5 if o["phone"] else 0.0) + (1.5 if o["dark"] else 0.0) + (1.0 if o["cat"] else 0.0)) \
+	var each: float = {"flood": 0.42, "crowd": 0.72, "basket": 1.25}.get(style, 0.8)
+	o["patience"] = (3.0 + n * each + (0.8 if o["cola"] else 0.0) + (1.2 if o["sneak"] or o["selfie"] else 0.0) + (0.5 if o["phone"] else 0.0) + (1.5 if o["dark"] else 0.0) + (1.0 if o["cat"] else 0.0)) \
 		* float(c["patience"]) * float(reg.get("patience", 1.0)) * hurry * (1.4 if ghost else 1.0)
 	return o

@@ -119,6 +119,21 @@ static func _build(id: String, k: Kit) -> Array:
 			var sl := Color(0.72, 0.45, 0.25)
 			k.lathe([[0.21, -0.45, cup], [0.23, -0.43, cup], [0.25, -0.22, cup], [0.27, -0.22, sl], [0.31, 0.18, sl], [0.3, 0.18, cup], [0.33, 0.42, cup], [0.37, 0.43, INK.lightened(0.15)], [0.37, 0.5, INK.lightened(0.15)], [0.31, 0.52, INK.lightened(0.15)], [0.29, 0.6, INK.lightened(0.15)]])
 			return [0.3, 0.3, 0.11]
+		"gold":
+			var gold := Color(1, 0.8, 0.2)
+			k.slab(Kit.rounded(PackedVector2Array([Vector2(-0.52, -0.33), Vector2(0.52, -0.33), Vector2(0, 0.66)]), 0.17), 0.42, 0.12, gold)
+			k.box(Vector3(0, -0.14, 0), Vector3(0.66, 0.42, 0.48), 0.05, Color(0.93, 0.55, 0.1))
+			for s in [Vector3(-0.42, 0.42, 0.16), Vector3(0.44, 0.24, 0.12), Vector3(0.26, 0.7, 0.1)]:   # twinkles
+				for q in 2:
+					k.slab(PackedVector2Array([Vector2(-0.13, 0), Vector2(0, -0.035), Vector2(0.13, 0), Vector2(0, 0.035)]), 0.04, 0.01, WHITE, Transform3D(Basis(Vector3.BACK, q * PI * 0.5), s))
+			return [0.25, 0.23, 0.13]
+		"cola":
+			var brown := Color(0.36, 0.17, 0.14)
+			var red := Color(0.98, 0.3, 0.45)
+			k.lathe([[0.22, -0.46, brown], [0.28, -0.42, brown], [0.28, -0.2, brown], [0.3, -0.2, red], [0.3, 0.14, red], [0.28, 0.14, brown], [0.27, 0.36, brown], [0.13, 0.58, brown], [0.12, 0.64, WHITE], [0.17, 0.66, WHITE], [0.17, 0.78, WHITE], [0.12, 0.8, WHITE]])
+			for f in [Vector3(-0.2, 0.66, 0.08), Vector3(0.19, 0.72, 0.06), Vector3(0.02, 0.86, 0.04), Vector3(-0.1, 0.8, 0.12)]:   # foam
+				k.ball(f, Vector3(0.11, 0.1, 0.1), WHITE)
+			return [0.29, 0.27, 0.12]
 		"phone":
 			k.box(Vector3.ZERO, Vector3(0.56, 1.0, 0.12), 0.09, Color(0.95, 0.3, 0.5))
 			k.box(Vector3(0, 0, 0.03), Vector3(0.47, 0.88, 0.1), 0.05, Color(0.1, 0.09, 0.2))

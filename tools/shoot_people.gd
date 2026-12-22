@@ -1,5 +1,5 @@
 extends SceneTree
-## Photographs the customer models for the customer book: assets/ui/face_0..8.png.
+## Photographs the customer models for the customer book: assets/ui/face_N.png, one for each look in the book.
 ## Run it again after changing scenes/world/person.gd:
 ##   godot --path . -s tools/shoot_people.gd
 
@@ -25,8 +25,10 @@ func _shoot() -> void:
 	var p: Node3D = load("res://scenes/world/person.gd").new()
 	vp.add_child(p)
 	p.rotation.y = 0.28
-	for look in 9:
+	for page in load("res://scenes/shift_data.gd").BOOK:
+		var look: int = page["look"]
 		p.dress(look)
+		p.scale = Vector3.ONE
 		p._t = 1.0   # between blinks
 		for f in 6:
 			await process_frame

@@ -25,6 +25,8 @@ var sfx_pop: AudioStreamWAV
 var sfx_thud: AudioStreamWAV
 var sfx_boing: AudioStreamWAV
 var sfx_fever: AudioStreamWAV
+var sfx_fizz: AudioStreamWAV
+var sfx_shutter: AudioStreamWAV
 
 
 func _ready() -> void:
@@ -76,6 +78,12 @@ func _build_sounds() -> void:
 	sfx_pop = _make_tone(0.07, 520.0, 1500.0, "sine", 0.5)
 	sfx_thud = _make_tone(0.24, 190.0, 45.0, "saw", 0.6)
 	sfx_boing = _make_wobble(0.4, 0.42)
+	sfx_fizz = _make_fizz(0.45, 0.4)
+	sfx_shutter = _make_sequence([
+		{"freq": 2600.0, "dur": 0.03, "wave": "square", "vol": 0.2},
+		{"freq": 90.0, "dur": 0.03, "wave": "sine", "vol": 0.02},
+		{"freq": 1500.0, "dur": 0.045, "wave": "square", "vol": 0.22},
+	])
 	sfx_fever = _make_sequence([
 		{"freq": 523.3, "dur": 0.06, "wave": "square", "vol": 0.24},
 		{"freq": 659.3, "dur": 0.06, "wave": "square", "vol": 0.25},
@@ -136,6 +144,15 @@ func play_thud() -> void:
 
 func play_boing() -> void:
 	_play(sfx_boing, randf_range(0.9, 1.1), -4.0)
+
+
+## The shaken cola.
+func play_fizz() -> void:
+	_play(sfx_fizz, 1.0, -3.0)
+
+
+func play_shutter() -> void:
+	_play(sfx_shutter, 1.0, -4.0)
 
 
 func play_fever() -> void:
@@ -254,6 +271,21 @@ func _make_meow(duration: float, volume: float) -> AudioStreamWAV:
 
 
 ## Ruler-on-a-desk "boing".
+## Pssst: noise that opens fast and dies away.
+func _make_fizz(duration: float, volume: float) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	var n := int(duration * SAMPLE_RATE)
+	data.resize(n * 2)
+	var last := 0.0
+	for i in n:
+		var t := float(i) / n
+		var white := randf_range(-1.0, 1.0)
+		var hiss := (white - last) * 0.5   # keep the highs only
+		last = white
+		data.encode_s16(i * 2, int(clampf(hiss * volume * minf(1.0, t * 20.0) * pow(1.0 - t, 1.5), -1.0, 1.0) * 32767.0))
+	return _wrap_wav(data)
+
+
 func _make_wobble(duration: float, volume: float) -> AudioStreamWAV:
 	var total := int(duration * SAMPLE_RATE)
 	var data := PackedByteArray()

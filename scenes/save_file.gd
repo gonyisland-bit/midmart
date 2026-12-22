@@ -36,7 +36,7 @@ static func read(path: String, save: Dictionary) -> void:
 		for n in save["stars"]:
 			if int(save["stars"][n]) > 0:
 				for visit in D.STORY[int(n)]:
-					meet(save, visit[0], false, int(n))
+					meet(save, D.REGULARS[visit[0]]["look"], false, int(n))
 				if int(n) == D.GHOST_NIGHT:
 					meet(save, 8, false, int(n))
 
@@ -60,7 +60,7 @@ static func meet(save: Dictionary, look: int, one_line: bool, story_night := 0) 
 
 ## One-line beeps it takes to hear the secret.
 static func need(look: int) -> int:
-	return int(D.BOOK[look].get("need", D.SECRET_AT))
+	return int(D.page(look).get("need", D.SECRET_AT))
 
 
 static func write(path: String, save: Dictionary) -> void:

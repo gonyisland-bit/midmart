@@ -24,6 +24,7 @@ var _shot := {}
 var _t := 0.0
 var taps := 5.5             # taps per second when tapping is the way
 var _tap_t := 0.0
+var _angry := 0
 
 
 func _poke(p: Vector2) -> void:
@@ -59,7 +60,7 @@ func _ready() -> void:
 		await snap("00_title")
 		for n in [1, 3]:   # a half-filled book to look at
 			for visit in main.D.STORY[n]:
-				main.SaveFile.meet(main.save, visit[0], true, n)
+				main.SaveFile.meet(main.save, main.D.REGULARS[visit[0]]["look"], true, n)
 		for m in [["01_menu", main.frontend.show_menu], ["02_shop", main.frontend.show_shop], ["03_settings", main.frontend.show_settings], ["04_book", main.frontend.show_book], ["05_person", main.frontend.show_person.bind(0)]]:
 			m[1].call()
 			await get_tree().create_timer(0.6).timeout
@@ -100,6 +101,9 @@ func _process(delta: float) -> void:
 				main.show_night_intro(main.night + 1)
 	elif main.state == "serving":
 		_t += delta
+		if main.angry > _angry:
+			print("LEFT night %d: %s, %d things" % [main.night, main.order["style"], main.order["kinds"].size()])
+		_angry = main.angry
 		_play(delta)
 
 
@@ -148,10 +152,12 @@ func _play(delta: float) -> void:
 		_tap_t -= delta
 		if main.order["flood"] and todo.size() == 6:
 			snap("n%d_flood" % main.night)
+		if main.order["crowd"] and main.chain == 6:
+			snap("n%d_crowd" % main.night)
 		if main.order["basket"] and main.chain == 2:
 			snap("n%d_basket" % main.night)
 		if _tap_t <= 0.0:
-			if not nopoke and not main.spill.waiting.is_empty() and todo.size() < 2:
+			if main.order["basket"] and not nopoke and not main.spill.waiting.is_empty() and todo.size() < 2:
 				_poke(main.spill.BASKET)
 			elif not todo.is_empty():
 				todo.sort_custom(func(a, b): return a.position.distance_to(_at) < b.position.distance_to(_at))
@@ -161,6 +167,13 @@ func _play(delta: float) -> void:
 		return
 	todo.sort_custom(func(a, b): return a.position.distance_to(_at) < b.position.distance_to(_at))
 	var p: Node2D = todo[0]
+	if main.sold_now == 0:   # start with the half-price sticker
+		for q in todo:
+			if q.sale:
+				p = q
+	for k in ["selfie", "sneak", "gold", "sale", "cola"]:
+		if main.order[k] and main.chain == 2:
+			snap("n%d_%s" % [main.night, k])
 	if tap:
 		laser.press(p.position)
 		laser.release()

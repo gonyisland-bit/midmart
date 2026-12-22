@@ -14,6 +14,8 @@ const FLOOR_Y := -1.5
 var cam: Camera3D
 var customer: Person
 var dancers := []
+var friends := []             # the other two of the football team
+var friends_on := false
 var bag: MeshInstance3D
 var basket: MeshInstance3D
 var paw: MeshInstance3D
@@ -51,6 +53,12 @@ func _ready() -> void:
 	customer.position = SPOT
 	customer.visible = false
 	add_child(customer)
+	for i in 2:
+		var f := Person.new()
+		f.dress(12)
+		f.visible = false
+		add_child(f)
+		friends.append(f)
 	for i in 5:
 		var d := Person.new()
 		d.as_shadow()
@@ -109,7 +117,7 @@ func screen(p: Vector3) -> Vector2:
 
 
 func face_point() -> Vector2:
-	return screen(customer.global_position + Vector3(0, 2.5, 0.5))
+	return screen(customer.global_position + Vector3(0, 2.5, 0.5) * customer.scale.y)
 
 
 func shake(px: Vector2) -> void:
@@ -130,6 +138,17 @@ func _process(delta: float) -> void:
 	var eye := face_point()
 	customer.look_at_x = clampf((laser_at.x - eye.x) / 160.0, -1.0, 1.0)
 	customer.look_at_y = clampf((eye.y - laser_at.y) / 200.0, -1.0, 1.0)
+	for i in 2:   # they do whatever the captain does, half a beat late
+		var f: Person = friends[i]
+		f.visible = friends_on and customer.visible
+		f.position = customer.position + Vector3(1.5 * (i * 2 - 1), 0.12 * absf(sin((beat + i) * PI * 0.5)), -0.85)
+		f.scale = Vector3.ONE * 0.86
+		f.pose = customer.pose
+		f.style = customer.style + i + 1
+		f.beat = beat + 0.5 * i
+		f.energy = 1.0
+		f.mood(customer._mood)
+		f.anger(customer._red)
 	var show := maxf(party, crowd)
 	for i in dancers.size():
 		var d: Person = dancers[i]

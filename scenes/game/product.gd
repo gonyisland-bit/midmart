@@ -12,6 +12,8 @@ var world: Node3D
 var kind: Dictionary        # entry of ITEMS; empty for a phone
 var bad: bool = false       # not for sale
 var pair: int = -1          # 1+1 deal: both halves share a number
+var sale: bool = false      # half-price sticker: a reason to start here
+var shy: bool = false       # shaken cola: hops away the first time the laser finds it
 var done: bool = false
 var inside: bool = false    # the laser is on it right now (must leave before it counts again)
 var home: Vector2
@@ -41,6 +43,7 @@ static var _shadow_mat: StandardMaterial3D
 func setup(k: Dictionary, from: Vector2, to: Vector2, delay: float, turn: float, spin: float, phase: float) -> void:
 	kind = k
 	bad = k.is_empty()
+	shy = k.has("shy")
 	home = to
 	_from = from
 	_turn = turn
@@ -71,13 +74,13 @@ func _ready() -> void:
 		_code.material_override = Kit.material()
 		_code.position.z = f[0] + 0.025
 		_model.add_child(_code)
-	if pair >= 0:
+	if pair >= 0 or sale:
 		var tag := Label3D.new()
-		tag.text = "1+1"
+		tag.text = "1+1" if pair >= 0 else "반값"
 		tag.font_size = 72
 		tag.outline_size = 34
-		tag.modulate = Color(0.16, 0.07, 0.2)
-		tag.outline_modulate = Color(1, 0.85, 0.25)
+		tag.modulate = Color(0.16, 0.07, 0.2) if pair >= 0 else Color.WHITE
+		tag.outline_modulate = Color(1, 0.85, 0.25) if pair >= 0 else Color(0.95, 0.15, 0.3)
 		tag.pixel_size = 0.0045
 		tag.position = Vector3(0.38, 0.66, 0.35)
 		tag.no_depth_test = true
@@ -142,6 +145,7 @@ func advance(delta: float, area: Rect2) -> void:
 func leap(to: Vector2) -> void:
 	_from = position
 	home = to
+	inside = false
 	_spin = sin(_turn) * 0.2 + (TAU if to.x > position.x else -TAU)
 	age = 0.0
 
@@ -164,7 +168,8 @@ func _update() -> void:
 	var squash := 1.0 + 0.3 * sin(clampf((age - LAND) / 0.22, 0.0, 1.0) * PI) if age < LAND + 0.22 else 1.0
 	var groove: float = world.party * 0.16 * sin(world.beat * PI + _phase)
 	_model.position = ground + Vector3(0, lift, 0)
-	_model.rotation = Vector3(LEAN, 0, -lerpf(_spin, sin(_turn) * 0.24 + groove, e))
+	var fizz := 0.09 * sin(age * 45.0) if shy else 0.0
+	_model.rotation = Vector3(LEAN, 0, fizz - lerpf(_spin, sin(_turn) * 0.24 + groove, e))
 	_model.scale = Vector3(size * squash, size * (2.0 - squash), size * squash)
 	_shadow.position = ground - Vector3(0, 0.42, 0)
 	_shadow.scale = Vector3.ONE * size * (0.75 - 0.25 * sin(u * PI))

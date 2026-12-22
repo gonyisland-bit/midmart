@@ -3,6 +3,7 @@ extends Node3D
 ## everyone can dance, shield their eyes or stamp their feet. Origin = floor, about 3 units tall.
 
 const Kit := preload("res://scenes/world/kit.gd")
+const Goods := preload("res://scenes/world/goods.gd")
 const SHOE := Color(0.16, 0.13, 0.18)
 const WHITE := Color(0.97, 0.96, 0.95)
 ## Same order as the look index in shift_data. shirt, trousers, skin.
@@ -17,7 +18,11 @@ const LOOKS := [
 	[Color(0.24, 0.62, 0.48), Color(0.32, 0.32, 0.42), Color(0.45, 0.27, 0.22)],
 	[Color(0.7, 0.88, 1), Color(0.55, 0.76, 1), Color(0.82, 0.94, 1)],         # the 4:44 customer
 	[Color(0.95, 0.95, 0.92), Color(0.28, 0.27, 0.38), Color(0.97, 0.77, 0.64)],   # you, in the opening
+	[Color(1, 0.83, 0.3), Color(0.55, 0.75, 0.98), Color(0.99, 0.81, 0.7)],    # selfie
+	[Color(0.98, 0.5, 0.35), Color(0.3, 0.45, 0.8), Color(0.99, 0.8, 0.68)],   # kid
+	[Color(0.9, 0.22, 0.3), Color(0.95, 0.95, 0.97), Color(0.78, 0.52, 0.38)],   # football team
 ]
+const SIZE := {11: 0.92}      # everyone else is 1
 const GHOST := 8
 const CLERK := 9
 ## Cells of assets/faces.png (tools/make_faces.py).
@@ -32,7 +37,7 @@ static var _bodies := {}
 static var _limb_mesh := {}
 static var _patch: ArrayMesh
 
-var pose := "idle"            # idle, give, happy, angry, shield, dance, sad, think
+var pose := "idle"            # idle, give, happy, angry, shield, dance, sad, think, selfie
 var style := 0                # which dance
 var beat := 0.0
 var energy := 0.0             # 0..1 how hard an idle customer grooves
@@ -46,6 +51,7 @@ var _root: Node3D
 var _body: MeshInstance3D
 var _face: MeshInstance3D
 var _limbs := []              # left arm, right arm, left leg, right leg
+var _phone: MeshInstance3D    # for the selfie
 var _mood := "soft"
 var _hand := [Vector3(-0.9, 1, 0.3), Vector3(0.9, 1, 0.3)]
 var _t := randf() * 3.0
@@ -77,6 +83,12 @@ func _init() -> void:
 		mi.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
 		_root.add_child(mi)
 		_limbs.append(mi)
+	_phone = MeshInstance3D.new()
+	_phone.mesh = Goods.mesh("phone")
+	_phone.material_override = Kit.material()
+	_phone.scale = Vector3.ONE * 0.5
+	_phone.rotation = Vector3(-0.2, PI - 0.5, 0)
+	_root.add_child(_phone)
 
 
 ## Black back dancer.
@@ -89,6 +101,7 @@ func as_shadow() -> void:
 
 func dress(look: int) -> void:
 	_look = look
+	scale = Vector3.ONE * float(SIZE.get(look, 1.0))
 	var c: Array = LOOKS[look]
 	if not _bodies.has(look):
 		_bodies[look] = _build(look)
@@ -154,6 +167,11 @@ func _process(delta: float) -> void:
 			l = Vector3(-0.8, 0.35, 0.35)
 			r = Vector3(0.8, 0.35, 0.35)
 			rot.x = 0.2
+		"selfie":   # phone up high, chin down
+			r = Vector3(1.05, 2.45, 0.95)
+			l = Vector3(-0.62, 2.0, 0.75)
+			rot.z = -0.16
+			rot.y = 0.25
 		"think":   # scratching the head
 			l = Vector3(-0.75, 2.75 + 0.05 * sin(_t * 12.0), 0.35)
 			r = Vector3(0.55, 1.05, 0.9)
@@ -212,6 +230,8 @@ func _process(delta: float) -> void:
 	_body.scale = Vector3(2.0 - stretch, stretch, 2.0 - stretch)
 	_hand[0] = _hand[0].lerp(l, k)
 	_hand[1] = _hand[1].lerp(r, k)
+	_phone.visible = pose == "selfie"
+	_phone.position = _hand[1] + Vector3(0, 0.22, 0.05)
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
 		_bend(i, Vector3(0.55 * s, hips + stretch, 0), _hand[i], Vector3(0.8 * s, -0.3, 0.05), 1.22)
@@ -486,4 +506,34 @@ static func _build(look: int) -> ArrayMesh:
 				_strip(k, 0.24 * s, 1.17, 0.04, 0.27 * s, 0.86, 0.04, green, 0.03, 3)
 			_strip(k, 0.2, 0.72, 0.09, 0.2, 0.62, 0.09, WHITE, 0.04, 1)
 			_strip(k, 0, 0.36, 0.24, 0, 0.1, 0.24, green.darkened(0.12), 0.035, 2)
+		10:   # selfie: pink bob, cat ears, overalls
+			var h := Color(1, 0.5, 0.68)
+			var ink := Color(0.2, 0.15, 0.25)
+			_hair(k, h, -0.42)
+			for s in [-1.0, 1.0]:
+				_lock(k, Vector3(0.93 * s, -0.3, 0.0), Vector3(0.27, 0.62, 0.62), h)
+				k.slab(PackedVector2Array([Vector2(-0.17, 0), Vector2(0.17, 0), Vector2(0.05 * s, 0.34)]), 0.14, 0.03, ink, Transform3D(Basis.IDENTITY, HEAD + Vector3(0.36 * s, 0.62, 0.0)))
+				k.slab(PackedVector2Array([Vector2(-0.09, 0.03), Vector2(0.09, 0.03), Vector2(0.03 * s, 0.22)]), 0.05, 0.01, h.lightened(0.35), Transform3D(Basis.IDENTITY, HEAD + Vector3(0.36 * s, 0.62, 0.07)))
+				_strip(k, 0.27 * s, 1.14, 0.05, 0.27 * s, 0.8, 0.05, pants, 0.03, 3)
+			k.box(HEAD + Vector3(0, 0.45, 0.5), Vector3(1.0, 0.26, 0.2), 0.08, h.lightened(0.05))
+			_strip(k, 0, 0.84, 0.34, 0, -0.1, 0.46, pants, 0.025)
+			_strip(k, 0, 0.6, 0.13, 0, 0.4, 0.13, pants.darkened(0.14), 0.04, 2)
+		11:   # kid: frog hat, overalls
+			var frog := Color(0.45, 0.8, 0.4)
+			_hair(k, Color(0.3, 0.19, 0.14), -0.15)
+			_cap(k, frog)
+			for s in [-1.0, 1.0]:
+				_orb(k, HEAD + Vector3(0.32 * s, 0.76, 0.28), Vector3(0.2, 0.2, 0.18), frog, 8)
+				k.ball(HEAD + Vector3(0.32 * s, 0.79, 0.42), Vector3(0.13, 0.13, 0.07), WHITE, 8)
+				k.ball(HEAD + Vector3(0.32 * s, 0.79, 0.48), Vector3(0.06, 0.07, 0.04), Color(0.1, 0.07, 0.15), 8)
+				_strip(k, 0.27 * s, 1.14, 0.06, 0.27 * s, 0.76, 0.06, pants, 0.03, 3)
+			_strip(k, 0, 0.8, 0.34, 0, -0.1, 0.46, pants, 0.025)
+			_strip(k, 0, 0.58, 0.16, 0, 0.34, 0.16, Color(1, 0.85, 0.35), 0.04, 2)
+		12:   # football: buzz cut, headband, number 7
+			_tube(k, [[0.575, 0.52, 0.3], [0.585, 0.53, 0.46], [0.42, 0.38, 0.65]], Color(0.2, 0.14, 0.13), HEAD, 3.4)
+			_tube(k, [[0.6, 0.545, 0.26], [0.61, 0.555, 0.32], [0.6, 0.545, 0.4]], WHITE, HEAD, 3.4)
+			_strip(k, 0, 0.88, 0.2, 0, 0.77, 0.2, WHITE, 0.03, 1)
+			_strip(k, 0.13, 0.78, 0.065, -0.04, 0.32, 0.065, WHITE, 0.03, 3)
+			for s in [-1.0, 1.0]:
+				_strip(k, 0.12 * s, 1.21, 0.07, 0.02 * s, 1.03, 0.05, WHITE, 0.04, 2)
 	return k.mesh()

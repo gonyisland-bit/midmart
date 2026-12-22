@@ -2,6 +2,9 @@ extends Node2D
 ## What is on the counter: places the products the way each customer does it, moves the rolling
 ## ones and the cat's paw, and tells the owner what a laser stroke runs over.
 
+signal added(p: Node2D)         # a customer put one more thing down
+signal moved(p: Node2D)         # ... or carried one to another place
+
 const Product := preload("res://scenes/game/product.gd")
 const HIT_R := 20.0
 const LEAVE_R := 29.0
@@ -9,6 +12,8 @@ const PAW_HALF := 21.0
 const CAT_CYCLE := 3.4
 const BASKET := Vector2(76, 330)
 const BASKET_EVERY := 1.7
+const SELFIE_EVERY := 1.9
+const CROWD_FULL := 9           # the three keep the counter this full
 
 var world: Node3D
 var items: Array = []
@@ -18,40 +23,47 @@ var paw := Vector2.ZERO
 var paw_on: bool = false
 var cat_on: bool = false
 var reach: float = 0.0          # extra hit radius when it is about tapping fast
-var waiting: Array = []         # still inside grandpa's basket
+var waiting: Array = []         # not on the counter yet: in the basket, up a sleeve, in a sports bag
 
+var _style: String = ""
 var _cat_t: float = 0.0
 var _next_t: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-## order: kinds (Array of ITEMS entries), style, phone, rolling, cat, ghost, pair
+## order: kinds (Array of ITEMS entries), style, extra, phone, rolling, cat, ghost, pair, sale
 func spill(order: Dictionary, seed_value: int) -> void:
 	clear()
 	_rng.seed = seed_value
 	var style: String = order["style"]
-	var list: Array = order["kinds"].duplicate()
+	_style = style
+	var list: Array = order["kinds"].slice(0, order["kinds"].size() - int(order["extra"]))
+	for k in order["kinds"].slice(list.size()):
+		waiting.append([k, Vector2.ZERO])
 	var pair_at := -1
 	if order["pair"] and list.size() >= 3:
 		pair_at = 0
 		list[1] = list[0]
 	if order["phone"]:
 		list.append({})
-	var spots := _shape(list.size()) if style == "shape" else (_grid(list.size()) if style == "grid" else _spots(list.size(), 60.0 if style == "flood" else 84.0))
-	reach = 12.0 if style in ["flood", "basket"] else 0.0
+	var spots := _shape(list.size()) if style == "shape" else (_grid(list.size()) if style == "grid" else _spots(list.size(), 60.0 if style in ["flood", "crowd"] else 84.0))
+	reach = 12.0 if style in ["flood", "basket", "crowd"] else 0.0
 	if style == "basket":
 		for i in list.size():
 			waiting.append([list[i], spots[i]])
 		_next_t = 0.1
 		world.basket.visible = true
 	else:
+		_next_t = SELFIE_EVERY if style == "selfie" else 0.0
 		var rolling: int = order["rolling"]
 		for i in list.size():
-			var p := _put(list[i], Vector2(180 + _rng.randf_range(-20, 20), 300), spots[i], i * (0.035 if style == "flood" else 0.055))
+			var p := _put(list[i], Vector2(180 + _rng.randf_range(-20, 20), 300), spots[i], i * (0.035 if style in ["flood", "crowd"] else 0.055))
 			p.ghost = order["ghost"]
-			p.small = 0.86 if style == "flood" else 1.0
+			p.small = 0.86 if style in ["flood", "crowd"] else 1.0
 			if pair_at >= 0 and i < 2:
 				p.pair = 0
+			elif order["sale"] and i == 0:
+				p.sale = true
 			elif rolling > 0 and not p.bad:
 				rolling -= 1
 				p.vel = Vector2(50, 0).rotated(_rng.randf_range(0, TAU)) * Vector2(1, 0.7)
@@ -70,6 +82,15 @@ func _put(kind: Dictionary, from: Vector2, to: Vector2, delay: float) -> Node2D:
 
 ## Fever: something falls from the sky.
 func drop(kind: Dictionary) -> void:
+	var at := _free_spot()
+	var p := _put(kind, at + Vector2(randf_range(-30, 30), -40), at, 0.0)
+	p.hop = 1.8
+	p.small = 0.95
+	add_child(p)
+
+
+## The emptiest of a few random places.
+func _free_spot() -> Vector2:
 	var best := Vector2.ZERO
 	var best_d := -1.0
 	for t in 14:
@@ -80,10 +101,7 @@ func drop(kind: Dictionary) -> void:
 		if d > best_d:
 			best = q
 			best_d = d
-	var p := _put(kind, best + Vector2(randf_range(-30, 30), -40), best, 0.0)
-	p.hop = 1.8
-	p.small = 0.95
-	add_child(p)
+	return best
 
 
 ## Scatter n spots that keep their distance: best candidate out of many tries.
@@ -176,7 +194,7 @@ func settled() -> bool:
 
 ## A tap on grandpa's basket shakes one thing out.
 func poke_basket(at: Vector2) -> bool:
-	if waiting.is_empty() or at.distance_to(BASKET) > 62.0:
+	if _style != "basket" or waiting.is_empty() or at.distance_to(BASKET) > 62.0:
 		return false
 	_from_basket()
 	return true
@@ -190,6 +208,43 @@ func _from_basket() -> void:
 	SoundManager.play_whoosh()
 
 
+## What the customer does while you scan.
+func _customer_acts(delta: float) -> void:
+	_next_t -= delta
+	if _next_t > 0.0:
+		return
+	if _style == "selfie":
+		var some := items.filter(func(p): return not p.bad and not p.inside and p.landed())
+		if some.size() > 1:   # the last one stays where it is
+			_next_t = SELFIE_EVERY
+			var p: Node2D = some.pick_random()
+			p.leap(_free_spot())
+			moved.emit(p)
+	elif waiting.is_empty():
+		return
+	elif _style == "basket":
+		_from_basket()
+	elif _style == "crowd" and items.size() < CROWD_FULL:
+		_next_t = 0.09
+		_toss(0.86)
+	elif _style == "sneak" and items.filter(func(p): return not p.bad).size() <= 1:
+		_next_t = 0.5
+		_toss(0.9)
+
+
+func _toss(size: float) -> void:
+	var p := _put(waiting.pop_front()[0], Vector2(180 + randf_range(-60, 60), 300), _free_spot(), 0.0)
+	p.small = size
+	add_child(p)
+	added.emit(p)
+
+
+## The shaken cola fizzes off to another place.
+func flee(p: Node2D) -> void:
+	p.shy = false
+	p.leap(_free_spot())
+
+
 ## Bang! Everything jumps to a new place.
 func jolt() -> void:
 	var spots := _spots(items.size(), 84.0)
@@ -201,10 +256,8 @@ func _process(delta: float) -> void:
 	for p in items:
 		if moving:
 			p.advance(delta, area)
-	if moving and not waiting.is_empty():
-		_next_t -= delta
-		if _next_t <= 0.0:
-			_from_basket()
+	if moving:
+		_customer_acts(delta)
 	paw_on = false
 	if moving and cat_on:
 		var before := fmod(_cat_t, CAT_CYCLE)

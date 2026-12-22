@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 		if _dance_t <= 0.0:   # a new dancer every few bars
 			_dance_t = 4.0
 			var c: Node3D = main.world.customer
-			c.dress([0, 1, 2, 3, 4, 5, 6, 7, c.CLERK].pick_random())
+			c.dress([0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, c.CLERK].pick_random())
 			c.position = main.world.SPOT
 			c.visible = true
 			c.pose = "dance"
@@ -425,16 +425,16 @@ func show_book() -> void:
 	main.save["book_new"] = false
 	var met: Dictionary = main.save["met"]
 	_open_page("손님 도감", func(box: VBoxContainer):
-		var g := _grid(box, 3)
+		var g := _grid(box, 4)
 		for p in main.D.BOOK:
 			var look: int = p["look"]
 			var known := met.has(str(look))
 			var one: int = int(met[str(look)]["one"]) if known else 0
-			var art := Style.icon("face_%d" % look, 86)
+			var art := Style.icon("face_%d" % look, 68)
 			if not known:
 				art.modulate = Color(0.16, 0.1, 0.3, 0.55)
-			var b := _tile(art, _person(look)["name"] if known else "???", "한 줄 삑 %d번" % one if known else "아직 못 만남",
-				(Style.GOLD if one >= SaveFile.need(look) else Color(0.75, 0.9, 1)) if known else Color(0.86, 0.83, 0.92), Vector2(104, 134), 86)
+			var b := _tile(art, main.D.person(look)["name"] if known else "???", "♥ %d" % one if known else "아직",
+				(Style.GOLD if one >= SaveFile.need(look) else Color(0.75, 0.9, 1)) if known else Color(0.86, 0.83, 0.92), Vector2(78, 116), 68)
 			b.pressed.connect(func():
 				if known:
 					SoundManager.play_ui_click()
@@ -446,17 +446,12 @@ func show_book() -> void:
 	, "%d / %d" % [met.size(), main.D.BOOK.size()])
 
 
-## Name and habit: regulars bring their own, the others have them in the book.
-func _person(look: int) -> Dictionary:
-	return main.D.REGULARS[look] if look < main.D.REGULARS.size() else main.D.BOOK[look]
-
-
 ## One customer: picture, hearts towards the secret, and what they have told you so far.
 func show_person(look: int) -> void:
 	var m: Dictionary = main.save["met"][str(look)]
 	var need: int = SaveFile.need(look)
 	var one := int(m["one"])
-	var who := _person(look)
+	var who: Dictionary = main.D.person(look)
 	_open_page(who["name"], func(box: VBoxContainer):
 		var top := HBoxContainer.new()
 		top.add_theme_constant_override("separation", 10)
@@ -482,7 +477,7 @@ func show_person(look: int) -> void:
 			var heard: bool = m["story"].any(func(x): return int(x) == n)
 			box.add_child(_note("%d번째 밤" % n, "\n".join(tale[n]) if heard else "이 밤에 만나면 들을 수 있어요", Color.WHITE if heard else Color(0.9, 0.87, 0.93), heard))
 		if one >= need:
-			box.add_child(_note("♥ 숨은 이야기", main.D.BOOK[look]["secret"], Style.GOLD, true))
+			box.add_child(_note("♥ 숨은 이야기", main.D.page(look)["secret"], Style.GOLD, true))
 		else:
 			box.add_child(_note("♥ 숨은 이야기", "한 줄 삑 %d번 더!" % (need - one), Color(0.9, 0.87, 0.93), false))
 		_back(box, show_book)
