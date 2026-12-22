@@ -188,32 +188,24 @@ static func scanner(skin: String) -> ArrayMesh:
 	return k.mesh()
 
 
-## The carrier bag is alive. Hungry: mouth wide open. Full: tied, fat and pleased.
-static func bag(full: bool) -> ArrayMesh:
+## A plain paper bag, open at the top. No face: it is just a bag.
+static func bag() -> ArrayMesh:
 	var k := Kit.new()
-	var film := Color(0.8, 0.95, 1.0)
-	var dark := Color(0.42, 0.1, 0.24)
-	var w := 0.62 if full else 0.5
-	k.lathe([[w * 0.75, -0.02, film], [w * 1.02, 0.14, film], [w * 1.12, 0.45, film], [w * 0.95, 0.8, film], [w * 0.62, 1.0, film]], Transform3D(Basis.from_scale(Vector3(1, 1, 0.72)), Vector3.ZERO), 10)
-	for s in [-1.0, 1.0]:   # handles, like two ears
-		if full:
-			k.pipe([Vector3(0.05 * s, 0.98, 0), Vector3(0.26 * s, 1.2, 0), Vector3(0.42 * s, 1.42, 0)], [0.12, 0.15, 0.03], film.darkened(0.06))
-		else:
-			k.pipe(Kit.arc(Vector3(0.25 * s, 1.0, 0), Vector2(0.13, 0.3), 0, 180, 6), 0.055, film.darkened(0.06))
-	k.lathe([[0.2, 0.96, Color(1, 0.36, 0.6)], [0.23, 1.02, Color(1, 0.36, 0.6)], [0.19, 1.08, Color(1, 0.36, 0.6)]], Transform3D.IDENTITY, 8)
-	var z := w * 0.8
-	if full:
-		for q in [[-0.4, 0.3, Color(1, 0.87, 0.36)], [0.38, 0.26, Color(1, 0.52, 0.2)], [0.02, 0.16, Color(0.93, 0.35, 0.4)], [-0.16, 0.72, Color(0.45, 0.65, 1)], [0.24, 0.7, Color(0.6, 0.85, 0.5)]]:   # shopping shows through the film
-			k.ball(Vector3(q[0], q[1], z * (1.0 - absf(q[0]) * 0.75) - 0.06), Vector3(0.15, 0.13, 0.07), (q[2] as Color).lerp(film, 0.45), 6)
-		k.pipe(Kit.arc(Vector3(0, 0.44, z + 0.03), Vector2(0.13, 0.11), 200, 340, 5), 0.03, INK)
-		for s in [-1.0, 1.0]:
-			k.pipe(Kit.arc(Vector3(0.21 * s, 0.53, z), Vector2(0.075, 0.07), 20, 160, 4), 0.026, INK)
-	else:
-		k.ball(Vector3(0, 0.4, z - 0.07), Vector3(0.39, 0.34, 0.11), Color(1, 0.36, 0.6), 12)
-		k.ball(Vector3(0, 0.4, z - 0.02), Vector3(0.34, 0.29, 0.1), dark, 12)
-		k.ball(Vector3(0, 0.22, z + 0.05), Vector3(0.2, 0.1, 0.06), Color(1, 0.5, 0.6), 8)
-		for s in [-1.0, 1.0]:
-			_eye(k, Vector3(0.23 * s, 0.84, z - 0.09), 0.09)
+	var paper := Color(0.93, 0.74, 0.5)
+	var band := Color(1, 0.36, 0.6)
+	var inside := Color(0.42, 0.27, 0.2)
+	var rings := []
+	var cols := []
+	for l in [[0.68, 0.44, 0.0, paper], [0.74, 0.48, 0.3, paper], [0.74, 0.48, 0.3, band], [0.76, 0.49, 0.5, band], [0.76, 0.49, 0.5, paper], [0.8, 0.52, 0.86, paper],
+			[0.8, 0.52, 0.86, paper.lightened(0.3)], [0.74, 0.46, 0.86, paper.lightened(0.3)], [0.74, 0.46, 0.86, inside], [0.64, 0.4, 0.04, inside.darkened(0.3)]]:
+		var ring := PackedVector3Array()
+		for p in Kit.rrect(l[0], l[1], 0.05):
+			ring.append(Vector3(p.x, l[2], p.y))
+		rings.append(ring)
+		cols.append(l[3])
+	k.loft(rings, cols)
+	for s in [-1.0, 1.0]:   # two handles
+		k.pipe(Kit.arc(Vector3(0, 0.84, 0.23 * s), Vector2(0.17, 0.24), 0, 180, 6), 0.026, WHITE)
 	return k.mesh()
 
 

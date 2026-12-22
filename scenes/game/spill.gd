@@ -8,7 +8,7 @@ signal moved(p: Node2D)         # ... or carried one to another place
 const Product := preload("res://scenes/game/product.gd")
 const HIT_R := 20.0
 const LEAVE_R := 29.0
-const BASKET := Vector2(124, 328)
+const BASKET := Vector2(146, 328)
 const BASKET_EVERY := 1.7
 const SELFIE_EVERY := 1.9
 const CROWD_FULL := 9           # the three keep the counter this full

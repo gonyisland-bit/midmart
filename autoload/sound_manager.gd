@@ -27,7 +27,6 @@ var sfx_boing: AudioStreamWAV
 var sfx_fever: AudioStreamWAV
 var sfx_fizz: AudioStreamWAV
 var sfx_shutter: AudioStreamWAV
-var sfx_burp: AudioStreamWAV
 var sfx_purr: AudioStreamWAV
 
 
@@ -81,7 +80,6 @@ func _build_sounds() -> void:
 	sfx_thud = _make_tone(0.24, 190.0, 45.0, "saw", 0.6)
 	sfx_boing = _make_wobble(0.4, 0.42)
 	sfx_fizz = _make_fizz(0.45, 0.4)
-	sfx_burp = _make_purr(0.42, 74.0, 0.6)
 	sfx_purr = _make_purr(0.7, 27.0, 0.75)
 	sfx_shutter = _make_sequence([
 		{"freq": 2600.0, "dur": 0.03, "wave": "square", "vol": 0.2},
@@ -148,15 +146,6 @@ func play_thud() -> void:
 
 func play_boing() -> void:
 	_play(sfx_boing, randf_range(0.9, 1.1), -4.0)
-
-
-## The bag eats: one gulp higher than the last.
-func play_munch(n: int) -> void:
-	_play(sfx_pop, 0.7 + 0.06 * mini(n, 20), -7.0)
-
-
-func play_burp() -> void:
-	_play(sfx_burp, 1.0, -1.0)
 
 
 func play_purr() -> void:
@@ -288,7 +277,7 @@ func _make_meow(duration: float, volume: float) -> AudioStreamWAV:
 
 
 ## Ruler-on-a-desk "boing".
-## A low rattle: a cat's purr, or a carrier bag's burp when it is faster.
+## A low rattle: a cat's purr.
 func _make_purr(duration: float, rate: float, volume: float) -> AudioStreamWAV:
 	var data := PackedByteArray()
 	var n := int(duration * SAMPLE_RATE)

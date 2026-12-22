@@ -58,7 +58,7 @@ for old, new, count in [
     if code.count(old) != count:
         sys.exit(f"web audio patch does not fit this engine version: {old}")
     code = code.replace(old, new)
-js.write_text(code, encoding="utf-8", newline="\n")
+js.write_bytes(code.encode("utf-8"))
 
 # Phones keep the game for offline play. Godot's worker leaves an old version on screen until every tab
 # is closed, so a new one here takes over at once and reloads the page it replaced.
@@ -75,7 +75,7 @@ for old, new in [
     if code.count(old) != 1:
         sys.exit(f"service worker patch does not fit this engine version: {old}")
     code = code.replace(old, new)
-sw.write_text(code, encoding="utf-8", newline="\n")
+sw.write_bytes(code.encode("utf-8"))
 
 # Godot writes the favicon at the project icon's full 1024 px (~0.8 MB): a tab icon needs 192.
 try:

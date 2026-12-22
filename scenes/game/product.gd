@@ -36,7 +36,6 @@ var _bag_t: float = -1.0
 var _at0: Vector3
 var _size0: float
 var _code_id: int
-var _goal: Vector3
 
 static var _shadow_mesh: PlaneMesh
 static var _shadow_mat: StandardMaterial3D
@@ -198,15 +197,13 @@ func _update() -> void:
 		_pupils[i].position = Vector3(f[2] * (i * 2 - 1) + look.x * 0.045, f[1] - look.y * 0.045, f[0] + 0.02)
 
 
-## Beep! It jumps for joy and lands on the tower.
+## Beep! It hops up and drops into the paper bag.
 func scan() -> void:
 	done = true
 	vel = Vector2.ZERO
 	_at0 = _model.position
 	_size0 = _model.scale.z
 	_bag_t = 0.0
-	world.reserve()
-	_goal = world.tower_spot()
 	_shadow.visible = false
 	if _code:
 		_code.mesh = Goods.sticker(_code_id, true)
@@ -221,11 +218,15 @@ func _process(delta: float) -> void:
 	var up := clampf(_bag_t / 0.14, 0.0, 1.0)
 	var go := clampf((_bag_t - 0.14) / 0.3, 0.0, 1.0)
 	var top := _at0 + Vector3(0, 0.6, 0.1)
-	var goal := _goal
-	_model.position = _at0.lerp(top, 1.0 - pow(1.0 - up, 2.0)) if go <= 0.0 else top.lerp(goal, go * go) + Vector3(0, 1.1 * sin(go * PI), 0)
-	_model.rotation = Vector3(LEAN * (1.0 - go), go * TAU, _model.rotation.z)
+	var over := clampf(go / 0.7, 0.0, 1.0)   # first above the opening, then straight down
+	var down := clampf((go - 0.7) / 0.3, 0.0, 1.0)
+	if go <= 0.0:
+		_model.position = _at0.lerp(top, 1.0 - pow(1.0 - up, 2.0))
+	else:
+		_model.position = top.lerp(world.bag_mouth(), smoothstep(0.0, 1.0, over)).lerp(world.bag_floor(), down * down) + Vector3(0, 0.35 * sin(over * PI), 0)
+	_model.rotation = Vector3(LEAN * (1.0 - over), 0, _model.rotation.z)
 	var s := _size0 * (1.0 + 0.2 * sin(up * PI * 0.8)) * lerpf(1.0, 0.36 / _size0, go)
 	_model.scale = Vector3.ONE * s
 	if go >= 1.0:
-		world.stack(kind["id"])
+		world.packed()
 		queue_free()

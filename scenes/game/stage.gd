@@ -3,7 +3,6 @@ extends Node2D
 ## and draws the speech bubble, patience, fever gauge, HUD and the power cut. No rules in here.
 
 const Style := preload("res://scenes/style.gd")
-const BAG := Vector2(322, 336)
 const GAUGE := Rect2(12, 388, 16, 168)
 
 signal pause_pressed
@@ -214,7 +213,7 @@ func customer_in(look: int, ghost: bool, king := false) -> Tween:
 		c.scale *= 1.04
 	c.pose = "idle"
 	c.visible = true
-	world.clear_tower()
+	world.new_bag()
 	c.position = world.SPOT + Vector3(4.6, 0, 0)
 	var tw: Tween = create_tween()
 	tw.tween_method(_walk.bind(world.SPOT + Vector3(4.6, 0, 0), world.SPOT), 0.0, 1.0, 0.42)
@@ -231,7 +230,7 @@ func customer_out(happy: bool, ghost: bool) -> Tween:
 	if happy:
 		world.carry()
 	else:
-		world.topple()
+		world.drop_bag()
 	var tw: Tween = create_tween()
 	if ghost:
 		tw.tween_property(world.customer, "position:y", 6.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -241,7 +240,7 @@ func customer_out(happy: bool, ghost: bool) -> Tween:
 
 
 func customer_gone() -> void:
-	world.clear_tower()
+	world.hide_bag()
 	world.customer.visible = false
 	hush()
 
@@ -320,14 +319,15 @@ func light(lights: Array) -> void:
 	_dark.material.set_shader_parameter("count", 16)
 
 
-## Fish eaten and fish needed for the next punch.
+## Fish eaten and fish needed for the next punch. need 0 = the cat is not here tonight.
 func cat_meter(have: int, need: int) -> void:
 	for i in _fish.size():
 		_fish[i].visible = i < need
 		_fish[i].position = Vector2(48 + i * 19, 366)
 		_fish[i].modulate = Color.WHITE if i < have else Color(0.12, 0.08, 0.26, 0.55)
-	_punch.visible = have >= need
-	world.cat.ready_up = have >= need
+	_punch.visible = need > 0 and have >= need
+	world.cat.visible = need > 0
+	world.cat.ready_up = _punch.visible
 
 
 ## A fish flies from the customer to the cat.

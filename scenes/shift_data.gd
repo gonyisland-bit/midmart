@@ -20,7 +20,7 @@ const GOLD := {"id": "gold", "name": "황금 삼각김밥", "price": 9.90, "gold
 const COLA := {"id": "cola", "name": "흔들린 콜라", "price": 1.60, "shy": true}
 
 ## Chapter 1. Each night adds one new thing ("new": it always shows up with the third customer).
-## items = (min, max) products per customer; phone / pair / roll / dark / gold / sale / cola = chance per customer; fish = how many the cat needs for a punch (3);
+## items = (min, max) products per customer; phone / pair / roll / dark / gold / sale / cola = chance per customer; fish = fish the cat needs for a punch; without it the cat stays home;
 ## patience = multiplier; goals = tips for one, two and three stars (one star passes the night);
 ## mix = ways a stranger may empty the basket (see STYLES); fever = beeps to fill the fever gauge;
 ## tune = semitones above C5 the beeps of one stroke climb through.
@@ -46,8 +46,8 @@ const NIGHTS := [
 		"note": "요즘 형광등이 자꾸 나가. 불이 꺼지면 레이저로 비춰서 찾아. 4시 44분을 조심하고.",
 		"after": "CCTV에 4시 44분마다 문 앞에 누가 서 있어. 들어오진 않고..."},
 	{"title": "고양이의 밤", "fever": 60, "icon": "paw", "fish": 2, "mix": ["flood", "basket", "grid"], "customers": 13, "items": Vector2i(4, 6), "phone": 0.2, "pair": 0.25, "roll": 0.2, "dark": 0.15, "gold": 0.15, "sale": 0.20, "cola": 0.25, "patience": 0.62, "goals": [900, 1500, 2750],
-		"new": "", "tag": "생선 두 마리면 냥펀치!", "tune": [12, 7, 9, 14, 12, 16, 19, 24],
-		"note": "오늘은 손님들이 생선을 많이 가져올 거야. 두 마리만 먹으면 고양이가 냥펀치를 날려 줘. 바쁠 때 톡 눌러!",
+		"new": "", "tag": "NEW! 고양이도 출근", "tune": [12, 7, 9, 14, 12, 16, 19, 24],
+		"note": "오늘은 고양이도 출근했어. 손님들이 주는 생선을 두 마리 먹으면 냥펀치로 물건을 한꺼번에 찍어 줘. 바쁠 때 톡 눌러!",
 		"after": "무사히 넘겼네. 내일은... 그 손님이 들어오는 날이야."},
 	{"title": "새벽 4시 44분", "fever": 64, "icon": "ghost", "mix": ["flood", "basket", "shape"], "customers": 14, "items": Vector2i(5, 7), "phone": 0.25, "pair": 0.3, "roll": 0.3, "dark": 0.25, "gold": 0.15, "sale": 0.20, "cola": 0.25, "patience": 0.61, "goals": [1100, 1900, 3100],
 		"new": "", "tag": "첫 주의 마지막 밤", "tune": [9, 12, 11, 16, 14, 17, 21, 24],
@@ -116,7 +116,7 @@ const PERKS := [
 	{"id": "coins", "name": "콤보 보너스", "desc": "10콤보마다\n+$40"},
 	{"id": "heart", "name": "여분 하트", "desc": "하트 하나\n더 받아요"},
 	{"id": "giant", "name": "왕 크니까", "desc": "물건이 커요\n팁 +15%"},
-	{"id": "cat", "name": "고양이 직원", "desc": "생선을 하나\n덜 먹어요"},
+	{"id": "cat", "name": "고양이 직원", "desc": "고양이가 와서\n냥펀치!"},
 	{"id": "boxes", "name": "창고 대방출", "desc": "물건 +2개씩\n더 긴 한 줄"},
 	{"id": "moon", "name": "달나라 마트", "desc": "둥둥 떠다녀요\n팁 +40%"},
 	{"id": "glove", "name": "빠른 손", "desc": "연타 팁이\n두 배"},

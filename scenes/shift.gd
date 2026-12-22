@@ -30,6 +30,7 @@ const DAILY_UNLOCK := 3        # nights to clear before the daily receipt opens
 const MAX_ANGRY := 3
 const TWIN_PAY := 40
 const FISH := 3               # happy customers until the cat's punch is ready
+const CAT_NIGHT := 6          # the cat is a guest: this night, "fish" nights and the cat offer
 const PUNCH_MOST := 7         # things it hits in one go
 const HEAL_EVERY := 4         # one-line customers in a row that win a heart back
 const REVIVE_COST := 300
@@ -218,7 +219,8 @@ func _dress_shop() -> void:
 func _deal() -> void:
 	offers = []
 	if night >= 2 and night != DAILY_NIGHT:
-		var all := D.PERKS.duplicate()
+		var has: int = _cfg().get("fish", 0)   # the cat first comes on night 6, and one fish is the least it takes
+		var all := D.PERKS.filter(func(p): return p["id"] != "cat" or (night >= CAT_NIGHT and has != 1))
 		all.shuffle()
 		offers = all.slice(0, 3)
 
@@ -333,6 +335,7 @@ func _stop() -> void:
 	world.crowd = 0.0
 	world.customer.energy = 0.0
 	world.cat.energy = 0.0
+	world.cat.visible = false
 	card.close()
 
 
@@ -437,7 +440,7 @@ func _next_customer() -> void:
 func _pick_caption() -> String:
 	if tutorial:
 		return "바코드를 한 번에 쭉 이어 긁어요"
-	if fish >= _fish_need() and night <= 3 and not seen.has("punch"):
+	if _cat_ready() and not seen.has("punch"):
 		seen["punch"] = true
 		return "고양이를 톡! 한꺼번에 찍어 줘요"
 	for key in D.CAPTIONS:
@@ -452,7 +455,7 @@ func _pick_caption() -> String:
 func _on_pressed(at: Vector2) -> void:
 	if punching:
 		return
-	if phase == "play" and at.distance_to(Vector2(40, 300)) < 44.0:
+	if phase == "play" and _fish_need() > 0 and at.distance_to(Vector2(40, 300)) < 44.0:
 		_tap_cat()
 		return
 	if not tappy:
@@ -548,8 +551,13 @@ func _on_moved(p: Node2D) -> void:
 		stage.say(_who_name(), D.SNAP.pick_random())
 
 
+## 0 when the cat is not here tonight.
 func _fish_need() -> int:
-	return int(_cfg().get("fish", FISH))
+	return int(_cfg().get("fish", 0))
+
+
+func _cat_ready() -> bool:
+	return _fish_need() > 0 and fish >= _fish_need()
 
 
 func _show_fish() -> void:
@@ -574,13 +582,13 @@ func _feed_cat() -> void:
 
 
 func _tap_cat() -> void:
-	if fish >= _fish_need() and spill.left() > 0:
+	if _cat_ready() and spill.left() > 0:
 		_punch()
 		return
 	world.cat.squash()   # not hungry for work yet
 	world.cat.happy = 0.8
 	SoundManager.play_meow()
-	fx.float_text(Vector2(52, 226), "♥" if fish >= _fish_need() else tr("생선 %d마리 더!") % (_fish_need() - fish), Color(1, 0.65, 0.8), 15)
+	fx.float_text(Vector2(52, 226), "♥" if _cat_ready() else tr("생선 %d마리 더!") % (_fish_need() - fish), Color(1, 0.65, 0.8), 15)
 
 
 ## The cat dashes from thing to thing and beeps them all. It never breaks your line.
@@ -780,7 +788,7 @@ func _goodbye(happy: bool) -> void:
 	var who: Dictionary = order["who"]
 	var ghost: bool = order["ghost"]
 	var story: bool = happy and (ghost or who["kind"] == "story")
-	await _wait(0.12 if happy else 0.42)
+	await _wait(0.42)   # the last thing has to drop into the bag first
 	if my != run_id:
 		return
 	if happy:
@@ -789,12 +797,12 @@ func _goodbye(happy: bool) -> void:
 			if my != run_id:
 				return
 			stage.mood("happy")
-		world.gulp()
-		await _wait(world.GULP + 0.02)
+		world.hand_over()
+		await _wait(0.3)
 		if my != run_id:
 			return
-		stage.tips = tips   # the money comes with the gulp
-		fx.big_text(tr("꿀꺽!") + " " + last_tip, 478, Color(1, 0.88, 0.42), 27)
+		stage.tips = tips   # the money comes when the bag goes over
+		fx.big_text(last_tip, 478, Color(1, 0.88, 0.42), 27)
 		SoundManager.play_coin()
 		_feed_cat()
 	stage.say(_who_name(), D.GHOST_LINES[1] if ghost and happy else (D.KING_LINES[1] if order["king"] and happy else (order["reg"]["story"][night][1] if story else (D.LINES_HAPPY if happy else D.LINES_ANGRY).pick_random())))
@@ -919,7 +927,7 @@ func _process(delta: float) -> void:
 			lights.append(Vector4(laser.at.x, laser.at.y, 118, 1.0))
 		for p in spill.items:
 			lights.append(Vector4(p.position.x, p.position.y, 32, 0.36))
-		if fish >= _fish_need() or punching:
+		if _cat_ready() or punching:
 			var c: Vector2 = world.screen(world.cat.position)
 			lights.push_front(Vector4(c.x, c.y - 34, 60, 0.8))
 		stage.light(lights)

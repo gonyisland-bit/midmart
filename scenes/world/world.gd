@@ -20,10 +20,9 @@ const THEMES := [
 	{"wash": Color(1.0, 1.3, 1.3), "counter": Color(0.42, 0.55, 0.86), "air": "snow"},
 	{"wash": Color(1.6, 0.9, 0.55), "counter": Color(0.62, 0.32, 0.24), "air": "leaves"},
 ]
-const TOWER_AT := Vector2(308, 338)   # scanned things pile up here
-const TOWER_MOST := 24
+const BAG_AT := Vector2(312, 336)     # the paper bag stands here; scanned things drop in
+const HAND_AT := Vector2(182, 372)    # ... and is pushed over to the customer
 const CAT_AT := Vector2(40, 338)
-const BAG_AT := Vector2(186, 424)     # where the bag eats: in the middle, for everyone to see
 
 var cam: Camera3D
 var customer: Person
@@ -33,7 +32,6 @@ var friends_on := false
 var bag: MeshInstance3D
 var basket: MeshInstance3D
 var cat: Cat
-var tower: Node3D
 var gun: MeshInstance3D
 var beat := 0.0
 var party := 0.0              # what you see now, eased towards party_to
@@ -45,13 +43,10 @@ var _beams := []
 var _glow: MeshInstance3D
 var _basket_kick := 0.0
 var _bag_kick := 0.0
-var _bag_size := 1.0
-var _belly := 1.0             # how round it has eaten itself
+var _bag_size := 0.0          # eased towards _bag_size_to
+var _bag_size_to := 0.0
+var _bag_to := Vector3.ZERO   # where it slides
 var _carried := false         # the bag is in the customer's hand
-var _gulp := -1.0             # seconds into eating the tower
-var _eaten := 0
-var _tower_kick := 0.0
-var _landing := 0             # on their way to the tower
 var _shake := Vector2.ZERO
 var _shop_mat: ShaderMaterial
 var _floor_mat: ShaderMaterial
@@ -94,16 +89,14 @@ func _ready() -> void:
 		d.visible = false
 		add_child(d)
 		dancers.append(d)
-	bag = _model(Goods.bag(false), Vector3.ZERO, Vector3.ZERO)
+	bag = _model(Goods.bag(), at(BAG_AT), Vector3.ZERO)
 	bag.visible = false
-	tower = Node3D.new()
-	tower.position = at(TOWER_AT)
-	add_child(tower)
 	cat = Cat.new()
 	cat.position = at(CAT_AT)
 	cat.scale = Vector3.ONE * 0.66
+	cat.visible = false   # only on nights when it has work to do
 	add_child(cat)
-	basket = _model(Goods.basket(), at(Vector2(96, 338)), Vector3(0.1, 0.25, 0))
+	basket = _model(Goods.basket(), at(Vector2(136, 338)), Vector3(0.1, 0.25, 0))
 	basket.visible = false
 	gun = _model(Goods.scanner("scanner"), Vector3.ZERO, Vector3.ZERO)
 	gun.scale = Vector3.ONE * 0.3
@@ -208,146 +201,67 @@ func _process(delta: float) -> void:
 	var c2 := screen(cat.global_position + Vector3(0, 0.45, 0))
 	if laser_at.y < 660.0:
 		cat.awake = maxf(cat.awake, 2.5)
-	cat.look_at_p = ((laser_at - c2) / 160.0).limit_length(1.0) * Vector2(1, -1) if laser_at.y < 660.0 and _gulp < 0.0 else (Vector2(1, 0) if _gulp >= 0.0 else Vector2.ZERO)
-	_tower_kick = maxf(0.0, _tower_kick - delta * 5.0)
-	var tall := tower.get_child_count() / 2.0
-	tower.rotation.z = (sin(beat * PI * 0.5) * 0.012 + sin(_tower_kick * 16.0) * 0.02 * _tower_kick) * minf(tall, 9.0)
+	cat.look_at_p = ((laser_at - c2) / 160.0).limit_length(1.0) * Vector2(1, -1) if laser_at.y < 660.0 else Vector2.ZERO
 	_bag_kick = maxf(0.0, _bag_kick - delta * 6.0)
-	if _gulp >= 0.0:
-		_eat(delta)
+	var ease := 1.0 - exp(-16.0 * delta)
+	_bag_size = lerpf(_bag_size, _bag_size_to, ease)
 	if _carried:   # dangling from their hand
-		bag.position = customer.global_position + Vector3(1.0 * customer.scale.x, 1.28, 1.05)
-		bag.rotation.z = 0.25 * sin(beat * PI * 2.0)
-	bag.scale = Vector3(_belly + 0.3 * _bag_kick, 1.0 - 0.3 * _bag_kick, _belly + 0.3 * _bag_kick) * _bag_size
+		_bag_to = customer.global_position + Vector3(1.0 * customer.scale.x, 1.28, 1.05)
+	bag.position = _bag_to if _carried and bag.position.distance_to(_bag_to) < 0.4 else bag.position.lerp(_bag_to, ease)
+	bag.rotation.z = 0.12 * sin(beat * PI * 2.0) if _carried else 0.0
+	bag.scale = Vector3(1.0 + 0.06 * _bag_kick, 1.0 - 0.09 * _bag_kick, 1.0 + 0.06 * _bag_kick) * maxf(_bag_size, 0.01)
 
 
 func kick_basket() -> void:
 	_basket_kick = 1.0
 
 
-# ---------------------------------------------------------------- the tower and the hungry bag
+# ---------------------------------------------------------------- the paper bag
 
-## Where the next scanned thing goes: two by two, every storey turned a quarter.
-func tower_spot() -> Vector3:
-	return tower.position + _place(mini(tower.get_child_count() + _landing, TOWER_MOST))
-
-
-func _place(i: int) -> Vector3:
-	var row := i / 2
-	var a := row * PI * 0.5 + 0.4
-	return Vector3(cos(a), 0, sin(a) * 0.7) * (0.17 if i % 2 == 0 else -0.17) + Vector3(0, 0.12 + row * 0.27, 0)
-
-
-func reserve() -> void:
-	_landing += 1
+## A fresh empty bag for the next customer.
+func new_bag() -> void:
+	_carried = false
+	_bag_to = at(BAG_AT)
+	bag.position = _bag_to
+	_bag_size = 0.0
+	_bag_size_to = 1.0
+	bag.visible = true
 
 
-## Something lands on top.
-func stack(id: String) -> void:
-	_landing = maxi(0, _landing - 1)
-	_tower_kick = 1.0
-	if _gulp >= 0.0:
-		return   # caught in the air by the bag
-	if tower.get_child_count() >= TOWER_MOST:
-		return
-	var m := MeshInstance3D.new()
-	m.mesh = Goods.mesh(id)
-	m.material_override = Kit.material()
-	m.position = _place(tower.get_child_count())
-	m.rotation = Vector3(-0.25, randf_range(-0.5, 0.5), randf_range(-0.2, 0.2))
-	m.scale = Vector3.ONE * 0.36
-	tower.add_child(m)
-
-
-## Nobody pays: the whole tower comes down.
-func topple() -> void:
-	for m in tower.get_children():
-		var tw := m.create_tween().set_parallel(true)
-		tw.tween_property(m, "position", m.position + Vector3(randf_range(-1.6, 0.6), -1.6 - m.position.y, randf_range(0.4, 1.6)), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(m, "rotation", Vector3(randf(), randf(), randf()) * 6.0, 0.45)
-		tw.chain().tween_callback(m.queue_free)
-
-
-## Clean counter: no tower, no bag.
-func clear_tower() -> void:
-	for m in tower.get_children():
-		tower.remove_child(m)
-		m.queue_free()
-	_landing = 0
-	_gulp = -1.0
+func hide_bag() -> void:
 	_carried = false
 	bag.visible = false
 
 
-## The bag hops to the middle, opens wide, sucks the whole tower in, holds it with full cheeks, and gulps.
-func gulp() -> void:
-	_gulp = 0.0
-	_eaten = 0
-	_belly = 0.85
-	bag.mesh = Goods.bag(false)
-	bag.visible = true
+## Just above the opening, and down inside: the way a scanned thing goes.
+func bag_mouth() -> Vector3:
+	return bag.position + Vector3(0, 1.3, 0)
+
+
+func bag_floor() -> Vector3:
+	return bag.position + Vector3(0, 0.2, 0)
+
+
+## Something landed in the bag: it settles a little.
+func packed() -> void:
+	_bag_kick = 1.0
+
+
+## Paid: the bag is pushed over to the customer.
+func hand_over() -> void:
+	_bag_to = at(HAND_AT)
 	SoundManager.play_whoosh()
-
-
-const GULP_IN := 0.2
-const GULP_EAT := 0.5
-const GULP_HOLD := 0.16
-const GULP := GULP_IN + GULP_EAT + GULP_HOLD   # when it goes down
-
-
-func _eat(delta: float) -> void:
-	var before := _gulp
-	_gulp += delta
-	var seat := at(BAG_AT)
-	var u := clampf(_gulp / GULP_IN, 0.0, 1.0)
-	bag.position = at(Vector2(400, 380)).lerp(seat, u) + Vector3(0, 0.9 * sin(u * PI), 0)
-	_bag_size = 1.15
-	if u < 1.0:
-		return
-	var v := clampf((_gulp - GULP_IN) / GULP_EAT, 0.0, 1.0)
-	bag.rotation = Vector3(-0.3 * sin(v * PI), 0.3 * (1.0 - v), 0.05 * sin(_gulp * 40.0) * float(v < 1.0))
-	var left := tower.get_children()
-	var total := _eaten + left.size()
-	var due := int(ceil(v * total))
-	var mouth := bag.position + Vector3(0, 0.55, 0.45) * _bag_size
-	while _eaten < due and not left.is_empty():   # from the top, one long stream
-		var m: Node3D = left.pop_back()
-		var from := m.global_transform
-		tower.remove_child(m)
-		add_child(m)
-		m.global_transform = from
-		var start := m.position
-		var tw := m.create_tween().set_parallel(true)
-		tw.tween_method(func(q: float): m.position = start.lerp(mouth, q) + Vector3(0, 0.7 * sin(q * PI), 0.25 * sin(q * PI)), 0.0, 1.0, 0.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(m, "rotation", m.rotation + Vector3(4, 5, 3), 0.2)
-		tw.tween_property(m, "scale", Vector3.ONE * 0.14, 0.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_EXPO)
-		tw.chain().tween_callback(m.queue_free)
-		_eaten += 1
-		SoundManager.play_munch(_eaten)
-	_belly = lerpf(_belly, 0.95 + 0.4 * v, 1.0 - exp(-14.0 * delta))
-	var shut := GULP_IN + GULP_EAT + 0.06
-	if before < shut and _gulp >= shut:   # cheeks full
-		bag.mesh = Goods.bag(true)
-		bag.rotation = Vector3.ZERO
-		_belly = 1.4
-	if _gulp > GULP:
-		_gulp = -1.0
-		_belly = 1.0
-		_bag_kick = 1.0
-		SoundManager.play_burp()
 
 
 ## Off home, bag in hand.
 func carry() -> void:
-	if bag.visible:
-		_carried = true
-		_bag_size = 0.8
-		_belly = 1.0
-		bag.rotation = Vector3.ZERO
+	_carried = bag.visible
+	_bag_size_to = 0.85
 
 
-func dance_bag() -> void:
-	_bag_kick = 1.0
+## Nobody pays: the bag is put away.
+func drop_bag() -> void:
+	_bag_size_to = 0.0
 
 
 # ---------------------------------------------------------------- building

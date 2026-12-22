@@ -132,8 +132,10 @@ func _play(delta: float) -> void:
 			snap("n%d_punch" % main.night)
 		return
 	if main.phase != "play":
-		if main.phase == "leave" and main.world._gulp > 0.45:
+		if main.phase == "leave" and main.world.bag.position.x < 0.4:
 			snap("n%d_line" % main.night)
+		if main.world._carried and main.world.bag.position.x < -0.3:
+			snap("n%d_carry" % main.night)
 		if laser.down:
 			laser.release()
 		return
@@ -161,7 +163,7 @@ func _play(delta: float) -> void:
 	if _wait > 0.0:
 		return
 	var todo: Array = main.spill.items.filter(func(p): return not p.bad and p.landed())
-	if main.fish >= main._fish_need() and not nocat and not laser.down and todo.size() >= 3:
+	if main._cat_ready() and not nocat and not laser.down and todo.size() >= 3:
 		_poke(Vector2(40, 300))
 		return
 	if main.tappy:
