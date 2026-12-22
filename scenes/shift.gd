@@ -55,6 +55,7 @@ var rage_t: float = 0.0
 var combo: int = 0             # beeps in a row without a mistake, across customers
 var heat: float = 0.0          # fever gauge, in beeps
 var fevers: int = 0
+var stall_t: float = 0.0       # how long the counter has been empty while they dig in the basket
 var cust_tip: float = 0.0
 
 var tips: int = 0
@@ -284,6 +285,7 @@ func _next_customer() -> void:
 	mistakes = 0
 	rage_t = 0.0
 	glare_t = 0.0
+	stall_t = 0.4
 	tappy = order["flood"] or order["basket"]
 	tutorial = night == 1 and cust_index == 1
 	_update_hud()
@@ -331,7 +333,9 @@ func _on_pressed(at: Vector2) -> void:
 	last_pair = -1
 	spill.stroke_over()
 	if phase == "play" and spill.poke_basket(at):
-		clock_running = true
+		clock_running = true   # helping out cheers them up
+		patience = minf(patience_max, patience + patience_max * 0.06)
+		fx.float_text(Spill.BASKET + Vector2(26, -34), "♥", Color(1, 0.45, 0.65), 24)
 		SoundManager.haptic(12)
 
 
@@ -587,8 +591,16 @@ func _process(delta: float) -> void:
 	rage_t = maxf(0.0, rage_t - delta)
 	if not clock_running and not tutorial and spill.settled():
 		clock_running = true
+	var stalling: bool = spill.stalling()
+	if stalling:   # their own slowness never counts against you; the basket asks to be tapped
+		stall_t += delta
+		if stall_t > 0.7:
+			stall_t = 0.0
+			world.kick_basket()
+			fx.float_text(Spill.BASKET + Vector2(0, -44), "톡톡!", Color(1, 0.9, 0.5), 22)
 	if clock_running:
-		patience -= delta
+		if not stalling:
+			patience -= delta
 		var r := clampf(patience / patience_max, 0.0, 1.0)
 		stage.patience(r)
 		if rage_t <= 0.0 and glare_t <= 0.1:

@@ -165,6 +165,11 @@ func take(p: Node2D) -> void:
 	p.scan()
 
 
+## Nothing to scan yet because the customer is still digging in the basket.
+func stalling() -> bool:
+	return not waiting.is_empty() and not items.any(func(p): return not p.bad and p.landed())
+
+
 func settled() -> bool:
 	return items.all(func(p): return p.landed())
 

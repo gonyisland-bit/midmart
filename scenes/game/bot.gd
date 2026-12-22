@@ -1,6 +1,6 @@
 extends Node
 ## Test player: godot --path . -- --bot [--nights=7] [--from=1] [--speed=450] [--delay=0.8]
-##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--fast=1] [--shots=DIR]
+##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--nopoke] [--fast=1] [--shots=DIR]
 ## Draws a nearest-first line at a finger speed (px/s). --tap pokes barcodes one by one instead,
 ## --careless ignores the phone and the cat. --fast runs the clock faster. Goes on after a failure.
 
@@ -12,6 +12,7 @@ var slip := 0.0             # chance to lift the finger after each item
 var _last_chain := 0
 var tap := false
 var careless := false
+var nopoke := false          # never taps the basket, just waits for it
 var last := 7
 var fast := 1.0
 var _wait := 0.0
@@ -48,6 +49,7 @@ func _ready() -> void:
 			"--shots": main.shots_dir = v
 			"--tap": tap = true
 			"--careless": careless = true
+			"--nopoke": nopoke = true
 	Engine.time_scale = fast
 	main.save["opening_seen"] = true
 	main.save["unlocked"] = 9
@@ -145,7 +147,7 @@ func _play(delta: float) -> void:
 		if main.order["basket"] and main.chain == 2:
 			snap("n%d_basket" % main.night)
 		if _tap_t <= 0.0:
-			if not main.spill.waiting.is_empty() and todo.size() < 2:
+			if not nopoke and not main.spill.waiting.is_empty() and todo.size() < 2:
 				_poke(main.spill.BASKET)
 			elif not todo.is_empty():
 				todo.sort_custom(func(a, b): return a.position.distance_to(_at) < b.position.distance_to(_at))
