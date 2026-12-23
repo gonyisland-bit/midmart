@@ -5,7 +5,9 @@ const TUNE := [0, 4, 7, 12, 7, 12, 16, 19, 24, 19, 24, 28]
 const PERIOD := 4.6
 const SPOTS := [Vector2(-0.30, 0.98), Vector2(-0.11, 1.00), Vector2(0.07, 0.98), Vector2(-0.33, 0.75), Vector2(-0.14, 0.77), Vector2(0.05, 0.75), Vector2(0.24, 0.77), Vector2(-0.22, 0.57), Vector2(-0.03, 0.58), Vector2(0.16, 0.57)]
 const SEAT := -0.07; const BAG := Vector3(0.30, 1.0, -1.03); const TRUCK_TIME := 18.0; const GATE := 0.50   # boxes count once they are through the green gate
-const TALK := {"boy": ["안녕하세요!", "감사합니다!"], "grandpa": ["어디 보자... 천천히 꺼내마", "고맙네, 젊은이"], "kid": ["심부름 왔어요!", "엄마한텐 비밀이에요!"]}
+const NAMES := {"boy": "지호", "grandpa": "박 할아버지", "kid": "꼬마 도윤", "yuna": "셀카 유나", "kim": "김 대리", "sunja": "순자 할머니", "mina": "간호사 미나", "thief": "도둑"}
+const TALK := {"boy": ["안녕하세요!", "감사합니다!"], "grandpa": ["어디 보자... 천천히 꺼내마", "고맙네, 젊은이"], "kid": ["심부름 왔어요!", "엄마한텐 비밀이에요!"], "yuna": ["잠깐, 한 장만요!", "인생샷 건졌다!"], "kim": ["막차까지 1분이에요!", "살았다, 막차 탔어요!"], "sunja": ["흥이 나야 장도 보지!", "오늘 밤도 신나게!"], "mina": ["가지런히 둘게요", "야간 근무, 파이팅!"]}
+const HINT := {"boy": "한 줄로 그어요", "grandpa": "바구니를 톡톡, 빨리 나와요", "kid": "한 줄로 그어요", "yuna": "찰칵! 하면 자리가 바뀌어요", "kim": "빠를수록 팁이 많아요", "sunja": "물건도 박자를 타요", "mina": "두 줄을 한 번에 그어요"}
 const TILT := -0.40; const LIMIT := 25.0
 const DARK := Vector3(0.03, 0.04, 0.10)
 var mode := "counter"; var clock := 0.0;
@@ -20,8 +22,9 @@ var run := 0.0; var gap := 3.7; var speed := 0.0; var next_throw := 0.0; var fal
 var power := Vector3.ONE; var power_to := Vector3.ONE; var siren := 0.0; var torch := 0.0; var bot := false; var show_fps := false; var shots := []; var shot_dir := ""; var age := 0.0; var frame := 0
 var start := "counter"; var waves := 0
 var cast := {}; var who := "boy"; var ev := ""; var plan := []; var night := 0; var night_cash := 0.0; var last_ev := ""; var only := ""   # tonight: guests and events in order
-var dealt := false; var todo := []; var next_item := 0.0; var sneaks := 0; var shake := 0.0; var base_y := 0.0
+var guest_line := 0; var dealt := false; var todo := []; var next_item := 0.0; var sneaks := 0; var shake := 0.0; var base_y := 0.0
 var basket: Node3D; var truck: Node3D; var ramp: Node3D; var horn: AudioStreamWAV; var best := 0; var spawn := 0.0; var boxes := 0; var lane := 0.0
+var halt := false; var disco := 0.0; var tip_left := 0.0; var snap_t := 0.0; var line_best := 0; var stops := 5; var stop_at := 0; var decks := {}; var dance; var book; var machine: Node3D; var knob: Node3D; var prize := {}; var pulls := 0; var twist := 0.0; var boombox: Node3D; var won := []
 var cheer := 0.0; var brow_y := 0.0; var codes: Array[StandardMaterial3D] = []
 var mus := {}; var blob_mat: ShaderMaterial; var step_t := 0.0; var bench := 0.0; var low := false
 
@@ -34,21 +37,22 @@ func _ready() -> void:
 		if a.begins_with("--mode="): mode = a.get_slice("=", 1)
 	if OS.has_feature("web"):
 		var q = JavaScriptBridge.eval("location.search", true); show_fps = str(q).contains("fps"); bot = str(q).contains("bot")
-		for k in ["truck", "thief", "dark", "boy", "grandpa", "kid"]: if str(q).contains(k): only = k
-	_world(); _people(); _sound()
+		for k in ["truck", "thief", "dark", "dance", "close"] + NAMES.keys() + ["shuffle", "club", "idol", "sync", "waack", "piano"]: if str(q).contains(k): only = k
+	_world(); _people(); _sound(); dance = preload("res://dance.gd").new(); dance.main = self; dance.ball = props.mirrorball; dance.add_child(props.mirrorball); add_child(dance)
 	var cl := CanvasLayer.new(); add_child(cl); var v := ColorRect.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; var vm := ShaderMaterial.new(); vm.shader = Shader.new()
 	vm.shader.code = "shader_type canvas_item; void fragment(){ float d=length((UV-vec2(0.5,0.46))*vec2(0.85,1.0)); COLOR=vec4(0.01,0.01,0.05,smoothstep(0.34,0.74,d)*0.62);}"; v.material = vm; cl.add_child(v)
-	hud = preload("res://hud.gd").new(); hud.main = self; hud.font = load("res://font/f.ttf"); hud.set_anchors_preset(Control.PRESET_FULL_RECT); hud.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(hud)
+	hud = preload("res://hud.gd").new(); hud.main = self; hud.font = load("res://font/f.ttf"); hud.set_anchors_preset(Control.PRESET_FULL_RECT); hud.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(hud); book = preload("res://book.gd").new(); book.main = self; book.font = hud.font; book.set_anchors_preset(Control.PRESET_FULL_RECT); book.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(book)
+	if only in dance.SONGS: dance.only = only; only = "dance"
 	start = mode; _warm()
 
 func _warm() -> void:
-	mode = "warm"; hud.cover = 1.0; hall.show(); power_to = DARK; truck.show(); ramp.show(); basket.show(); for c in cast.values(): c.n.show()
+	mode = "warm"; hud.cover = 1.0; hall.show(); power_to = DARK; truck.show(); ramp.show(); basket.show(); machine.show(); boombox.show(); dance.show(); for c in cast.values(): c.n.show()
 	cam.position = Vector3(0, 1.6, 0.27); cam.rotation = Vector3(-0.35, 0, 0); thief.position = Vector3(0.3, 0, -2.6)
 	for i in KINDS.size(): var d := _new_item(KINDS[i]); d.state = "show"; d.n.position = Vector3(-0.3 + 0.06 * i, 1.1, -1.0)
 func _do_warm(_dt: float) -> void:
 	if frame == 2: _spark(Vector3(0, 1.2, -1.0))
 	if frame < 10: return
-	hud.cover = 0.99; power = Vector3.ONE; torch = 0.0
+	hud.cover = 0.99; dance.hide(); power = Vector3.ONE; torch = 0.0
 	if start == "chase": _chase()
 	else: _next()
 
@@ -80,7 +84,7 @@ func _street(par: Node3D, z: float) -> void:
 
 func _world() -> void:
 	store = Node3D.new(); add_child(store); _room(store, "", Vector2(-100, 100)); _street(store, -11.5)
-	var ct := _sm("res://counter.gdshader"); ct.set_shader_parameter("lm", load("res://art/lm_counter.png")); ct.set_shader_parameter("pano", load("res://art/pano.res")); _part(store, "counter", ct); var cn := store.get_child(store.get_child_count() - 1) as Node3D; cn.scale.z = 1.3; cn.position.z = 0.372
+	var ct := _sm("res://counter.gdshader"); ct.set_shader_parameter("lm", load("res://art/lm_counter.png")); ct.set_shader_parameter("pano", load("res://art/pano.res")); _part(store, "counter", ct); var cn := store.get_child(store.get_child_count() - 1) as Node3D; cn.name = "counter"; cn.scale.z = 1.3; cn.position.z = 0.372
 	hall = Node3D.new(); add_child(hall)
 	for i in 4: var c := Node3D.new(); hall.add_child(c); chunks.append(c); _room(c, "_mid", Vector2(-7.6, -3.0))
 	var e := Node3D.new(); hall.add_child(e); _room(e, "_end", Vector2(-9.2, -7.6)); e.position.z = -9.2 + 7.6; _street(e, -10.4)
@@ -104,6 +108,13 @@ func _dress(root: Node, wool := true) -> void:   # real materials for the import
 			var m := n.mesh.surface_get_material(i) as StandardMaterial3D
 			if not m or m.has_meta("ok"): continue
 			m.set_meta("ok", true); var k := m.resource_name
+			if k in ["fab", "skinm", "hairm", "gloss"]:   # people: colour and soft shade come from the vertices
+				m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.albedo_color = Color.WHITE; m.metallic = 0.0; m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP if k != "gloss" else BaseMaterial3D.DIFFUSE_BURLEY; m.roughness = {"fab": 0.88, "skinm": 0.52, "hairm": 0.46, "gloss": 0.16}[k]; m.rim_enabled = k != "gloss"; m.rim = {"fab": 0.26, "skinm": 0.30, "hairm": 0.25, "gloss": 0.0}[k]; m.rim_tint = {"fab": 0.7, "skinm": 0.35, "hairm": 0.5, "gloss": 0.0}[k]
+				if k == "fab": m.normal_enabled = true; m.normal_texture = knit; m.normal_scale = 0.7; m.metallic_specular = 0.25; m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * 26.0
+				continue
+			if k in ["glassy", "visor_"]: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color.a = 0.22 if k == "glassy" else 0.72; m.rim_enabled = true; m.rim = 1.0
+			if k in ["mirror", "chrome"]: m.metallic = 0.95; m.roughness = 0.12 if k == "mirror" else 0.25
+			if k == "ghost": m.emission_enabled = true; m.emission = Color(0.55, 0.70, 1.0); m.emission_energy_multiplier = 0.42
 			if k in ["pack", "drink", "barcode"]: m.albedo_color = Color.WHITE; m.albedo_texture = load("res://art/%s" % ("barcode.png" if k == "barcode" else k + ".webp"))
 			if k == "barcode": m.emission_enabled = true; m.emission = Color(0.22, 0.22, 0.22); codes.append(m)
 			if k.begins_with("lamp"): m.emission_enabled = true; m.emission = m.albedo_color; m.emission_energy_multiplier = 1.6
@@ -118,18 +129,25 @@ func _blob(par: Node3D, w: float, at := Vector3(0, 0.004, 0)) -> MeshInstance3D:
 	var q := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(w, w); q.mesh = pm; q.material_override = blob_mat; q.position = at; par.add_child(q); return q
 func _hire(id: String, file: String, y: float, size: float) -> void:
 	var n: Node3D = load("res://art/%s.glb" % file).instantiate(); add_child(n); _dress(n); n.scale = Vector3.ONE * size; var j := _joints(n); n.hide()
-	if id == "kid": j.ghead.scale = Vector3.ONE * 1.12
+	j.ghead.scale = Vector3.ONE * (1.17 if id == "kid" else 1.10)
 	cast[id] = {"n": n, "j": j, "brow": j.gbrow.position.y, "y": y}
 func _seat(id: String) -> void:
 	for c in cast.values(): c.n.hide()
 	var c: Dictionary = cast[id]; who = id; guest = c.n; gj = c.j; brow_y = c.brow; base_y = c.y; guest.position = Vector3(SEAT, base_y, -1.86); guest.show()
 func _people() -> void:
-	_hire("boy", "guest", -0.13, 1.0); _hire("grandpa", "grandpa", -0.17, 1.0); _hire("kid", "kid", 0.0, 0.80); _seat("boy")
+	for k in [["boy", -0.13, 1.0], ["grandpa", -0.17, 1.0], ["kid", 0.0, 0.80], ["yuna", -0.12, 0.97], ["kim", -0.14, 1.02], ["sunja", -0.10, 0.94], ["mina", -0.12, 0.98]]: _hire(k[0], k[0], k[1], k[2])
+	_seat("boy")
+	var pt: Node = load("res://art/party.glb").instantiate(); _dress(pt, false)
+	for k in ["ghost", "boombox", "mirrorball", "machine", "capsule", "stand"]: var n: Node3D = pt.find_child(k, true, false); n.owner = null; n.get_parent().remove_child(n); props[k] = n
+	pt.free(); machine = props.machine; boombox = props.boombox; knob = machine.find_child("knob", true, false)
+	for n in [machine, boombox]: add_child(n); n.hide()
+	machine.position = Vector3(-0.02, 1.0, -0.98); boombox.position = Vector3(-0.225, 1.0, -1.05); boombox.rotation.y = 0.18; boombox.scale = Vector3.ONE * 0.92
 	var dl: Node = load("res://art/delivery.glb").instantiate(); _dress(dl, false)
 	for k in ["basket", "carton", "truck", "ramp"]: var n: Node3D = dl.find_child(k, true, false); n.owner = null; n.get_parent().remove_child(n); props[k] = n
 	dl.free(); basket = props.basket; truck = props.truck; ramp = props.ramp
 	for n in [basket, truck, ramp]: add_child(n); n.hide()
 	basket.position = Vector3(-0.235, 1.0, -1.04); basket.rotation.y = 0.15; basket.scale = Vector3.ONE * 0.86
+	for n in [props.capsule, props.stand]: add_child(n); n.hide()
 	thief = load("res://art/thief.glb").instantiate(); add_child(thief); _dress(thief); tj = _joints(thief); _blob(thief, 0.95)
 	var p: Node = load("res://art/props.glb").instantiate(); _dress(p, false)
 	for k in KINDS + ["scanner", "bag", "sign"]: var n: Node3D = p.find_child(k, true, false); n.owner = null; n.get_parent().remove_child(n); n.transform = Transform3D.IDENTITY; props[k] = n
@@ -154,47 +172,102 @@ func _deal(count := 10, kinds := KINDS, pool := range(10), from = null) -> void:
 		var d := _new_item(ks[k % ks.size()]); d["spot"] = i; d.home = Vector3(SPOTS[i].x * 0.86 + randf_range(-0.012, 0.012), 1.004, -SPOTS[i].y + 0.02); d.state = "drop"; d.t = -0.07 * k; d.from = from if from != null else Vector3(d.home.x * 0.7, 0.80, -1.24); d.n.position = d.from; d.n.visible = false; d.n.scale = Vector3.ONE * 0.92
 		d["blob"] = _blob(self, 0.17, d.home + Vector3(0, 0.002 + 0.0002 * i, 0.012)); d.blob.visible = false; k += 1
 
-func _next() -> void:   # a night: guest, guest, event, guest, event, closing time. Two different events, never the same twice in a row.
+func _draw_from(deck: String, all: Array, avoid := "") -> String:   # a shuffled deck: everybody comes once before anybody comes again
+	if not decks.has(deck) or decks[deck].is_empty():
+		var d := all.duplicate(); d.shuffle(); d.sort_custom(func(a, b): return int(book.hearts.has(a)) < int(book.hearts.has(b))) if deck == "guest" else null
+		if d[0] == avoid: d.reverse()
+		decks[deck] = d
+	return decks[deck].pop_front()
+func _next() -> void:   # a night: guest, guest, event, guest, event, closing time
 	if only != "" and night == 0:
-		plan = [{"who": only if cast.has(only) else "boy", "ev": "" if cast.has(only) else only}]; only = ""; night = 0; _step(plan.pop_front()); return
+		var o := only; only = ""
+		if o == "close": night = 1; stop_at = 5; _close(); return
+		plan = [{"who": o if cast.has(o) else "boy", "ev": "" if cast.has(o) else o}]; stop_at = 5; _step(plan.pop_front()); return
 	if plan.is_empty():
 		if night > 0 and mode != "close": _close(); return
-		night += 1; night_cash = cash; var g := ["boy", "grandpa", "kid"]; var e := ["truck", "thief", "dark"]
-		if night > 1:
-			g.shuffle(); e.shuffle()
-			if e[0] == last_ev: e.reverse()
-			if g[0] == who: g.reverse()
-		elif randf() < 0.5: e = ["truck", "dark", "thief"]
-		last_ev = e[1]; plan = [{"who": g[0], "ev": ""}, {"who": g[1], "ev": ""}, {"who": g[0], "ev": e[0]}, {"who": g[2], "ev": ""}, {"who": g[1], "ev": e[1]}]
-	_step(plan.pop_front())
+		night += 1; night_cash = cash; line_best = 0; won = []; stop_at = 0; var g := []; var e := []
+		if night == 1: decks["guest"] = ["boy", "grandpa", "yuna", "sunja", "kid", "kim", "mina"]; decks["ev"] = ["dance", ["dark", "truck", "thief"].pick_random()]   # an easy start, then the best trick
+		for i in 3: g.append(_draw_from("guest", cast.keys(), who if i == 0 else g[-1]))
+		for i in 2: e.append(_draw_from("ev", ["dance", "truck", "thief", "dark"], last_ev)); last_ev = e[-1]
+		plan = [{"who": g[0], "ev": ""}, {"who": g[1], "ev": ""}, {"who": g[1], "ev": e[0]}, {"who": g[2], "ev": ""}, {"who": g[0], "ev": e[1]}]
+	stop_at += 1; _step(plan.pop_front())
 func _step(p: Dictionary) -> void:
 	ev = p.ev
 	if ev == "truck": _truck()
+	elif ev == "dance": _seat(p.who); _set_counter(); bag.hide(); dance.begin(p.who)
 	else: _seat(p.who); _counter()
+func _do_dance(dt: float) -> void: dance.step(dt)
+
+# ---- closing time: the night's receipt and a capsule machine. The handle turns with the same finger line.
 func _close() -> void:
-	mode = "close"; clock = 0; _set_counter(); guest.hide(); hud.say("%d일째 밤 마감! +$%d" % [night, int(cash - night_cash)], Color(1, 0.86, 0.36), 2.8); Sound.play_buy()
-func _do_close(_dt: float) -> void:
-	if clock > 3.0: _next()
+	mode = "close"; clock = 0; _set_counter(); for c in cast.values(): c.n.hide()
+	bag.hide(); scanner.hide(); machine.show(); prize = {}; pulls = 0; twist = 0; book.nights += 1; book.save(); hud.said_t = 0; Sound.play_buy()
+func price() -> int: return 0 if pulls == 0 else 600
+func _turn(a: Vector2, b: Vector2) -> void:
+	if not prize.is_empty() or clock < 0.6 or cash < price(): return
+	var c := cam.unproject_position(knob.global_position)
+	if a.distance_to(c) > 150.0 or a.distance_to(c) < 6.0: return
+	var d := absf((a - c).angle_to(b - c)); var was := int(twist * 5.0); twist += minf(d, 0.6) / TAU; knob.rotation.z = -twist * TAU
+	if int(twist * 5.0) != was: Sound._play(Sound.sfx_click, 0.6 + twist * 0.4, -2.0); Sound.haptic(8)
+	if twist >= 1.0:
+		cash -= price(); pulls += 1; var id: String = book.draw_fig(); var is_new: bool = book.win(id); prize = {"id": id, "new": is_new, "t": 0.0}; Sound.play_thud(); won.append(id)
+		if not is_new: cash += 50
+		var n: Node3D = (props[id] if props.has(id) else (thief if id == "thief" else cast[id].n)).duplicate(); add_child(n); n.show(); n.rotation = Vector3.ZERO; prize["n"] = n; prize["s"] = 1.15 if props.has(id) else 0.165; n.hide()
+		if not props.has(id) and id != "thief": for k in ["glaugh", "goh"]: n.find_child(k, true, false).hide()
+func _do_close(dt: float) -> void:
+	machine.rotation.z = sin(clock * 40.0) * 0.02 * exp(-maxf(0.0, prize.t if prize.has("t") else 9.0) * 5.0)
+	if prize.is_empty(): return
+	prize.t += dt; var t: float = prize.t; var c: Node3D = props.capsule; var top: Node3D = c.find_child("captop", true, false); var n: Node3D = prize.n; var st: Node3D = props.stand
+	var at := Vector3(-0.02, 1.0, -0.98).lerp(Vector3(0.0, 1.0, -0.64), smoothstep(0.1, 0.6, t)); c.visible = t < 1.25; c.position = at + Vector3(0, 0.05 * absf(cos(minf(t, 0.6) * 10.0)) * exp(-t * 4.0), 0); c.scale = Vector3.ONE * (1.0 + 0.12 * sin(clampf((t - 0.6) / 0.35, 0, 1) * PI * 4.0)); top.position.y = 0.06 + 0.4 * smoothstep(0.95, 1.2, t)
+	if t > 0.95 and t - dt <= 0.95: Sound.play_fever() if prize.new else Sound.play_coin(); hud.flash = 0.8; hud.flash_col = Color(1, 0.95, 0.8); _spark(at + Vector3(0, 0.12, 0)); hud.stick("새 피규어!" if prize.new else "또 만났네! +$50")
+	n.visible = t > 0.95; st.visible = n.visible; var k := 1.0 + 0.35 * exp(-(t - 0.95) * 7.0) * cos((t - 0.95) * 18.0); st.position = at; n.position = at + Vector3(0, 0.016, 0); n.scale = Vector3.ONE * prize.s * minf(1.0, (t - 0.9) * 6.0) * k; n.rotation.y = sin(t * 1.3) * 0.35
+func again() -> void: _drop_prize(); twist = 0; clock = 1.0
+func _drop_prize() -> void:
+	if prize.has("n"): prize.n.queue_free()
+	prize = {}; props.stand.hide(); props.capsule.hide(); knob.rotation.z = 0
+func next_night() -> void: scanner.show(); hud.note_t = 0; _drop_prize(); machine.hide(); Sound.play_chime(); _next()
 func _set_counter() -> void:
-	store.show(); hall.hide(); truck.hide(); ramp.hide(); basket.hide(); bag.show(); bag.position = BAG; _clear(); siren = 0; combo = 0; power_to = Vector3.ONE; thief.hide(); if hud.cover < 1.0: hud.cover = maxf(hud.cover, 0.6 if mode != "bye" else 0.0)
+	store.show(); hall.hide(); truck.hide(); ramp.hide(); basket.hide(); boombox.hide(); machine.hide(); mus.music_base.volume_db = -13.0; song_off(); bag.show(); bag.position = BAG; _clear(); siren = 0; combo = 0; power_to = Vector3.ONE; thief.hide(); if hud.cover < 1.0: hud.cover = maxf(hud.cover, 0.6 if mode != "bye" else 0.0)
 	cam.position = Vector3(0, 1.80, 0.27); cam.rotation = Vector3(TILT, 0, 0); cam.fov = 60
+func song_off() -> void: if dance and dance.state == "off": dance.player.stop()
 func _counter() -> void:   # one odd thing per guest: habits only show when there is no event
-	_set_counter(); mode = "counter"; clock = 0; spotted = false; dealt = false; todo = []; sneaks = 0; shake = 0; waves = 0; guest.position.x = 1.0
+	_set_counter(); mode = "counter"; clock = 0; spotted = false; dealt = false; guest_line = 0; todo = []; sneaks = 0; shake = 0; waves = 0; guest.position.x = 1.0
 	thief.visible = ev == "thief"
-	if ev == "dark": power_to = DARK; waves = 1; hud.say("정전! 비춰서 찾아요", Color(1, 0.9, 0.5), 3.0); Sound.play_shutter()
+	if ev == "dark": power_to = DARK; waves = 1; hud.say("4시 44분, 유령은 피해요!", Color(0.75, 0.88, 1.0), 3.4); Sound.play_shutter(); Sound.play_ghost()
 func _open() -> void:   # the guest has arrived
-	dealt = true
-	if ev == "" and who == "grandpa": todo = KINDS.duplicate(); todo.shuffle(); todo = todo.slice(0, 8); basket.show(); next_item = 0.5; hud.say("바구니를 톡톡, 빨리 나와요", Color.WHITE, 2.6)
-	elif ev == "" and who == "kid": _deal(6, KINDS, [3, 4, 5, 6, 7, 9]); sneaks = 2; hud.say("한 줄로 그어요", Color.WHITE, 1.8)
-	else:
-		_deal()
-		if ev != "dark": hud.say("한 줄로 그어요", Color.WHITE, 1.8)
-	if ev == "": hud.talk(TALK[who][0])
+	dealt = true; tip_left = 0; snap_t = 2.4
+	if ev == "dark": _deal(7); _haunt(3); return
+	if ev == "thief": _deal(); hud.say("뒤가 수상한데...", Color.WHITE, 2.0); return
+	hud.talk(TALK[who][0]); hud.say(HINT[who], Color.WHITE, 2.4)
+	match who:
+		"grandpa": todo = KINDS.duplicate(); todo.shuffle(); todo = todo.slice(0, 8); basket.show(); next_item = 0.5
+		"kid": _deal(6, KINDS, [3, 4, 5, 6, 7, 9]); sneaks = 2
+		"mina": _deal(10); _tidy()
+		"kim": _deal(); tip_left = 100.0
+		"sunja": boombox.show(); _deal(8, KINDS, range(2, 10)); dance.player.stream = dance.streams.waack; dance.player.volume_db = -11.0; dance.player.play(); mus.music_base.volume_db = -60.0
+		_: _deal(8 if who == "yuna" else 10)
+func _tidy() -> void:   # nurse Mina: two straight rows
+	for i in items.size():
+		var d: Dictionary = items[i]; d.lean = 0.0; d.home = Vector3(-0.30 + 0.135 * (i % 5), 1.004, -0.90 if i < 5 else -0.66); d.blob.position = d.home + Vector3(0, 0.002, 0.012)
+func _haunt(count: int) -> void:   # ghosts hide among the goods and wander; a line that touches one breaks
+	var free := range(10); for d in items: free.erase(d.spot)
+	free.shuffle()
+	for i in mini(count, free.size()): var d := _new_item("ghost"); d.state = "boo"; d["spot"] = free[i]; d.home = Vector3(SPOTS[free[i]].x * 0.86, 1.02, -SPOTS[free[i]].y + 0.02); d.n.position = d.home; d["go"] = 1.2 + i * 0.9; d["ph"] = i * 2.0
+func _boo(d: Dictionary) -> void:
+	d.state = "scare"; d.t = 0; d.from = d.n.position; if combo > 1: hud.say("으악! x%d에서 끊겼다" % combo, Color(0.75, 0.88, 1.0), 1.3)
+	combo = 0; Sound.play_ghost(); hud.flash = 0.5; hud.flash_col = Color(0.5, 0.65, 1.0); torch = -1.5; Sound.haptic(60)
+func _swap_goods() -> void:   # Yuna's flash: the goods change places, sliding upright
+	var w := items.filter(func(d): return d.state == "wait"); snap_t = 2.6; hud.flash = 0.75; hud.flash_col = Color.WHITE; Sound.play_shutter(); cheer = maxf(cheer, 0.7)
+	if w.size() < 2: return
+	var h := w.map(func(d): return [d.home, d.spot]); h.append(h.pop_front())
+	for i in w.size(): var d: Dictionary = w[i]; d.from = d.n.position; d.home = h[i][0]; d.spot = h[i][1]; d.state = "slide"; d.t = 0; d.blob.position = d.home + Vector3(0, 0.003, 0.012)
 func _take() -> void:   # one more thing out of the basket
 	next_item = 1.5; shake = 1.0; var pool := range(2, 10); pool.shuffle(); _deal(1, [todo.pop_back()], pool, basket.position + Vector3(0, 0.10, 0)); Sound._play(Sound.sfx_pop, 0.7, -8.0)
 	if todo.is_empty(): basket.hide()
 func _bye() -> void:
 	mode = "bye"; clock = 0; cheer = 1.0; hud.talk(TALK[who][1]); Sound.play_coin()
+	if ev == "" and tip_left > 0: cash += int(tip_left); hud.pop("팁 +$%d" % int(tip_left), cam.unproject_position(BAG + Vector3(-0.05, 0.3, 0)), 30, Color(1, 0.86, 0.36)); tip_left = 0
+	if book.meet(who, guest_line >= 6): hud.love = 1.6; Sound.play_chime()
 func _do_bye(dt: float) -> void:
 	_guest_pose(dt, 0); var k := smoothstep(0.55, 1.25, clock); guest.position.x = lerpf(SEAT, -1.15, k); guest.position.y = base_y + absf(sin(k * PI * 3.0)) * 0.03
 	bag.position = BAG.lerp(Vector3(SEAT + 0.05, 1.0, -1.22), smoothstep(0.15, 0.55, clock)) + Vector3(guest.position.x - SEAT, 0, 0)
@@ -236,7 +309,7 @@ func _chase() -> void:
 
 func _hit(d: Dictionary) -> void:
 	var p := cam.unproject_position(d.n.global_position + d.n.global_basis.y * 0.06)
-	combo += 1; quiet = 0; Sound.play_note(TUNE[combo - 1 if combo <= TUNE.size() else 4 + (combo - 1) % 8], "beep"); cash += 8.0 if mode == "truck" else 5.0 + mini(combo, 12) * 2; best = maxi(best, combo); Sound.haptic(12)
+	combo += 1; quiet = 0; Sound.play_note(TUNE[combo - 1 if combo <= TUNE.size() else 4 + (combo - 1) % 8], "beep"); cash += 8.0 if mode == "truck" else 5.0 + mini(combo, 12) * 2; best = maxi(best, combo); line_best = maxi(line_best, combo); guest_line = maxi(guest_line, combo); Sound.haptic(12)
 	if mode != "truck" or combo % 5 == 0: hud.pop("삑!" if combo < 2 else "삑 x%d" % combo, p, 22 + mini(combo, 10) * 2, Color(0.55, 1, 0.65))
 	d.state = "got"; d.t = 0; d.from = d.n.position
 	if d.has("blob"): d.blob.queue_free(); d.erase("blob")
@@ -247,10 +320,12 @@ func _spark(at: Vector3) -> void:
 	var q := QuadMesh.new(); q.size = Vector2(0.012, 0.012); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.albedo_color = Color(1.4, 3.0, 1.6); q.material = m; c.mesh = q
 	add_child(c); c.global_position = at; c.emitting = true; get_tree().create_timer(0.8).timeout.connect(c.queue_free)
 func _sweep(a: Vector2, b: Vector2) -> void:
+	if mode == "dance": dance.touch(a, b); return
+	if mode == "close": _turn(a, b); return
 	for d in items:
-		if (d.state in ["wait", "fly"] or (d.state == "drop" and d.t > 0.15) or (d.state == "roll" and d.u > GATE)) and not cam.is_position_behind(d.n.global_position):
+		if (d.state in ["wait", "fly", "slide", "boo"] or (d.state == "drop" and d.t > 0.15) or (d.state == "roll" and d.u > GATE)) and not cam.is_position_behind(d.n.global_position):
 			var c: Vector3 = d.n.global_position + d.n.global_basis.y * 0.065; var p := cam.unproject_position(c); var r := clampf(30.0 / maxf(0.3, cam.global_position.distance_to(c)), 22.0, 80.0)
-			if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < r: _hit(d)
+			if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < (r if d.kind != "ghost" else r * 0.62): _boo(d) if d.kind == "ghost" else _hit(d)
 	if mode == "counter" and basket.visible and not todo.is_empty() and shake < 0.4:
 		var p := cam.unproject_position(basket.position + Vector3(0, 0.08, 0))
 		if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < 46: _take()
@@ -266,7 +341,8 @@ func _arrest() -> void:
 		var d := _new_item(KINDS.pick_random()); d.state = "burst"; d.n.position = tj.sack.global_position + Vector3(randf_range(-.2, .2), 0.1, 0.1); d.vel = Vector3((1 if i % 2 else -1) * randf_range(0.45, 1.3), randf_range(0.8, 2.0), randf_range(-2.4, -0.9)); d.n.rotation = Vector3(-0.5, 0, d.lean * 2)
 
 func _unhandled_input(e: InputEvent) -> void:
-	if bot: return
+	if bot or e.device == InputEvent.DEVICE_ID_EMULATION: return   # a touch also arrives as a mouse click: count it once
+	if (e is InputEventScreenTouch or e is InputEventMouseButton and e.button_index == 1) and e.pressed and hud.press(e.position): return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if e is InputEventMouseButton and e.button_index != 1: return
 		down = e.pressed; trail = PackedVector2Array([e.position]) if down else PackedVector2Array()
@@ -277,19 +353,31 @@ func _drag(p: Vector2) -> void:
 	_sweep(aim, p); aim = p; trail.append(p)
 	if trail.size() > 26: trail = trail.slice(trail.size() - 26)
 func _lift() -> void:
+	if mode in ["dance", "close"]: return
 	if combo >= 4: cheer = 1.0; Sound.play_line(); cash += combo * 5; hud.say("한 줄 x%d!" % combo, Color(1, 0.86, 0.36), 1.2)
 	combo = 0
+func _notification(what: int) -> void: if what == NOTIFICATION_APPLICATION_FOCUS_OUT: down = false
 var bot_i = null; var bot_rest := 0.8
 func _bot(dt: float) -> void:   # draws like a person: glides from barcode to barcode
 	bot_rest -= dt
 	if bot_rest > 0: return
 	var best = null; var bd := 1e9
+	if mode == "dance":
+		if dance.state != "play": down = false; return
+		var nb = null
+		for d in dance.beads: if d.s == "" and nb == null: nb = d
+		if nb: down = true; _drag(aim.move_toward(dance.spot(dance.song, nb.b), 900 * dt))
+		return
+	if mode == "close":
+		if prize.is_empty(): down = true; var kc := cam.unproject_position(knob.global_position); _drag(kc + Vector2(60, 0).rotated(clock * 5.0))
+		elif prize.t > 2.4: down = false; next_night()
+		return
 	if mode == "final": best = cam.unproject_position(tj.sack.global_position); bd = 0
 	elif mode == "counter" and basket.visible and items.filter(func(d): return d.state != "got").is_empty() and clock > 1.5: best = cam.unproject_position(basket.position + Vector3(0, 0.08, 0)); bd = 0
 	elif mode == "counter" and thief.visible and clock > 6.5: best = cam.unproject_position(thief.position + Vector3(0, 1.0, 0))
 	else:
 		for d in items:
-			if (d.state in ["wait", "fly"] or (d.state == "roll" and d.u > GATE)) and not cam.is_position_behind(d.n.global_position):
+			if (d.state in ["wait", "fly", "slide"] or (d.state == "roll" and d.u > GATE)) and not cam.is_position_behind(d.n.global_position):
 				var p := cam.unproject_position(d.n.global_position + d.n.global_basis.y * 0.065)
 				if p.distance_to(aim) < bd and Rect2(10, 120, 370, 650).has_point(p): bd = p.distance_to(aim); best = p
 	if best == null and (mode == "truck" or not todo.is_empty()) and down: return   # keeps the finger down while more is coming
@@ -300,21 +388,23 @@ func _bot(dt: float) -> void:   # draws like a person: glides from barcode to ba
 	_drag(aim.move_toward(best, 640 * dt / maxf(0.3, Engine.time_scale)))
 
 func _process(dt: float) -> void:
+	if halt: return
 	clock += dt; age += dt; frame += 1; shown = move_toward(shown, cash, maxf(1, absf(cash - shown)) * dt * 6)
 	if bot: _bot(dt)
-	power = power.lerp(power_to, minf(1, dt * 7)); var dark := 1.0 - clampf(power.x, 0, 1); torch = lerpf(torch, dark * (1.0 if down else 0.55), minf(1, dt * 8))
+	power = power.lerp(power_to, minf(1, dt * 7)); var dark := 1.0 - clampf(power.x, 0, 1); torch = lerpf(torch, (0.0 if mode in ["dance", "warm"] else dark) * (1.0 if down else 0.55), minf(1, dt * 8))
 	var swing := smoothstep(-0.5, 0.5, sin(age * 5.0))
 	var pol := siren * Vector3(0.9, 0.05, 0.10).lerp(Vector3(0.08, 0.16, 1.1), swing); var vs := get_viewport().get_visible_rect().size; var tv := Vector3(aim.x / vs.x, aim.y / vs.y, torch * 2.2)
 	for m in baked: m.set_shader_parameter("power", power); m.set_shader_parameter("siren", pol); m.set_shader_parameter("torch", tv)
 	street_m.set_shader_parameter("siren", pol)
 	key.light_energy = 0.95 * power.x; back.light_energy = 0.03 + 0.87 * power.x + siren * 1.2; back.light_color = Color(0.45, 0.72, 1.0) if siren < 0.1 else Color(1, 0.15, 0.2).lerp(Color(0.2, 0.35, 1), swing); env.ambient_light_energy = 0.03 + 1.22 * power.x
-	var night := power_to.x < 0.1   # lights out: no sky light at all (scaling the sky instead makes the engine rebuild its reflections)
+	var night := power_to.x < 0.1 and disco <= 0.0   # lights out: no sky light at all (scaling the sky instead makes the engine rebuild its reflections)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if night else Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if night else Environment.REFLECTION_SOURCE_SKY; env.ambient_light_color = Color(0.5, 0.6, 1.0)
 	if night: env.ambient_light_energy = 0.10
+	if disco > 0.0: key.light_energy = disco; back.light_energy = disco * 1.7; env.ambient_light_energy = 0.42
 	for m in codes: m.emission_energy_multiplier = power.x
 	spot.light_energy = torch * 2.6; var ray := cam.project_ray_normal(aim); spot.look_at(cam.global_position + ray * 2.0, Vector3.UP)
 	_scan_pose(dt); _items(dt); call("_do_" + mode, dt)
-	var d := -60.0 if mode not in ["chase", "final", "alarm", "truck"] else -11.0; mus.music_drive.volume_db = move_toward(mus.music_drive.volume_db, d, dt * 90)
+	var d := -60.0 if mode not in ["chase", "final", "alarm", "truck"] else -11.0; mus.music_base.volume_db = -60.0 if mode == "dance" else mus.music_base.volume_db; mus.music_drive.volume_db = move_toward(mus.music_drive.volume_db, d, dt * 90)
 	if OS.get_cmdline_user_args().has("--bench"):
 		bench += 1
 		if age > 9.0: print("BENCH ", mode, " fps ", int(bench / age), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " vram ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, "MB"); get_tree().quit()
@@ -334,7 +424,20 @@ func _items(dt: float) -> void:
 			"drop":
 				var k := clampf(d.t / 0.34, 0, 1); n.visible = d.t > 0; n.position = d.from.lerp(d.home, 1.0 - pow(1.0 - k, 2.0)) + Vector3(0, sin(k * PI) * 0.10, 0); n.rotation = Vector3(-0.62 * k, 0, d.lean)
 				if k >= 1: d.state = "wait"; d.t = 0; d.blob.visible = true; Sound.play_pop()
-			"wait": var s := exp(-d.t * 9.0) * cos(d.t * 34.0) * 0.16; n.scale = Vector3(1 + s, 1 - s, 1 + s) * 0.92; n.rotation.x = -0.62
+			"wait":
+				var s := exp(-d.t * 9.0) * cos(d.t * 34.0) * 0.16; n.scale = Vector3(1 + s, 1 - s, 1 + s) * 0.92; n.rotation.x = -0.62
+				if mode == "counter" and boombox.visible: var b: float = clock * 118.0 / 60.0; var q := fposmod(b, 1.0); n.position = d.home + Vector3((0.022 if (floori(b) + int(d.spot)) % 2 else -0.022) * cos(q * PI), 0.055 * sin(q * PI), 0)
+			"slide":
+				var k := smoothstep(0.0, 0.38, d.t); n.position = d.from.lerp(d.home, k) + Vector3(0, 0.05 * sin(k * PI), 0)
+				if d.t > 0.40: d.state = "wait"; d.t = 0.2
+			"boo":
+				d.go -= dt; n.position = n.position.lerp(d.home + Vector3(0, 0.012 * sin(age * 3.0 + d.ph), 0), minf(1, dt * 3.0)); n.rotation = Vector3(-0.30, sin(age * 1.6 + d.ph) * 0.3, sin(age * 2.2 + d.ph) * 0.10); n.scale = Vector3.ONE * 1.1
+				if d.go < 0:
+					d.go = 2.4; var free := range(10); for q in items: if q.has("spot") and q.state in ["wait", "drop", "boo", "slide"]: free.erase(q.spot)
+					if not free.is_empty(): d.spot = free.pick_random(); d.home = Vector3(SPOTS[d.spot].x * 0.86, 1.02, -SPOTS[d.spot].y + 0.02)
+			"scare":
+				var k := minf(1.0, d.t / 0.5); n.position = d.from.lerp(cam.to_global(Vector3(0, -0.06, -0.62)), k * k); n.rotation = Vector3(-0.35, sin(d.t * 30.0) * 0.12, 0); n.scale = Vector3.ONE * (1.1 + 0.9 * k)
+				if d.t > 0.75: d.state = "gone"
 			"got":
 				var k := minf(1, d.t / 0.36)
 				if d.kind == "carton": n.position = d.from + Vector3(signf(d.x + 0.001) * 1.2 * k * k, 0.10 * sin(k * PI), 0.25 * k)
@@ -357,16 +460,22 @@ func _run_pose(ph: float, amp: float) -> void:
 	var s := sin(ph); tj.legL.rotation.x = -s * 0.95 * amp; tj.legR.rotation.x = s * 0.95 * amp; tj.shinL.rotation.x = maxf(0, cos(ph)) * 1.5 * amp + 0.1; tj.shinR.rotation.x = maxf(0, -cos(ph)) * 1.5 * amp + 0.1
 	_arms(s * 1.0 * amp, -2.35, -1.35, -0.9); tj.armL.rotation.z = 0.35 * amp; tj.armR.rotation.z = -0.2
 	tj.hips.position.y = 0.46 + absf(cos(ph)) * 0.075 * amp; tj.torso.rotation = Vector3(0.18 * amp, s * 0.20 * amp, sin(ph) * 0.06); tj.torso.scale = Vector3(1, 1, 1) + Vector3(1, -1.4, 1) * 0.035 * cos(ph * 2.0) * amp; tj.sack.rotation = Vector3(sin(ph * 2) * 0.10, 0, s * 0.14) * amp
+func face(c: Dictionary, joy: float, scared: float) -> void:
+	var j: Dictionary = c.j; var oops := scared > 0.5; var beam := joy > 0.15 and not oops
+	j.gsmile.visible = not oops and not beam; j.glaugh.visible = beam; j.goh.visible = oops; j.glaugh.scale = Vector3.ONE * (0.85 + 0.2 * joy); j.gbrow.position.y = c.brow + 0.010 * maxf(joy, scared)
+	var shut := clampf(1.0 - absf(fmod(age + c.y * 40.0, 3.4) - 0.09) / 0.09, 0.0, 1.0)
+	for k in ["geyeL", "geyeR"]: j[k].scale = Vector3(1.0, (1.0 - 0.92 * shut) * (1.0 + 0.10 * scared), 1.0)
 func _guest_pose(dt: float, scared: float) -> void:
 	var look := clampf(aim.x / get_viewport().get_visible_rect().size.x - 0.5, -0.5, 0.5); gj.ghead.rotation.y = lerpf(gj.ghead.rotation.y, look * 0.7 if scared < 0.5 else (0.0 if clock < 0.45 else 2.3), minf(1, dt * 7)); gj.ghead.rotation.x = lerpf(gj.ghead.rotation.x, (0.15 - cheer * 0.17) if scared < 0.5 else -0.05, minf(1, dt * 6)); gj.ghead.rotation.z = sin(age * (2.2 if who == "grandpa" else 3.8)) * 0.035
 	var pace := 2.2 if who == "grandpa" else (5.2 if who == "kid" else 3.8)
-	cheer = maxf(0.0, cheer - dt * 0.7); var oops := scared > 0.5   # face: smiles, blinks, beams after a good line, gasps at the thief
-	var beam := cheer > 0.15 and not oops
-	gj.gsmile.visible = not oops and not beam; gj.glaugh.visible = beam; gj.goh.visible = oops; gj.glaugh.scale = Vector3.ONE * (0.8 + 0.3 * cheer); gj.gbrow.position.y = brow_y + 0.010 * maxf(cheer, scared)
-	var shut := clampf(1.0 - absf(fmod(age, 3.4) - 0.09) / 0.09, 0.0, 1.0)
-	for k in ["geyeL", "geyeR"]: gj[k].scale = Vector3(1.0, (1.0 - 0.92 * shut) * (1.0 + 0.10 * scared), 1.0)
+	cheer = maxf(0.0, cheer - dt * 0.7)   # face: smiles, blinks, beams after a good line, gasps at the thief
+	face(cast[who], cheer, scared)
 	gj.gtorso.position.y = 0.6 + absf(sin(age * pace)) * (0.016 if who == "kid" else 0.008) + cheer * absf(sin(age * 11.0)) * 0.03 + scared * absf(sin(age * 16)) * 0.02
 	for s in [["L", 1.0], ["R", -1.0]]: gj["garm" + s[0]].rotation = Vector3((-0.95 if who == "kid" else -0.42) - scared * (1.5 if who == "kid" else 2.0), 0, s[1] * (0.10 + scared * 0.25)); gj["gfore" + s[0]].rotation = Vector3(-1.02 + scared * 0.6, 0, 0)
+	if mode == "counter" and ev == "" and who == "yuna": var u := smoothstep(0.9, 0.2, snap_t) if dealt else 0.0; gj.garmR.rotation = Vector3(lerpf(-0.42, -1.75, u), 0, lerpf(-0.10, -0.55, u)); gj.gforeR.rotation.x = lerpf(-1.02, -0.65, u); gj.ghead.rotation.z += 0.18 * u
+	if mode == "counter" and ev == "" and who == "sunja": var b := sin(clock * 118.0 / 60.0 * PI); gj.ghead.rotation.z = b * 0.16; gj.gtorso.rotation.z = b * 0.09; gj.garmL.rotation.x = -1.3 + b * 0.5; gj.garmR.rotation.x = -1.3 - b * 0.5
+	else: gj.gtorso.rotation.z = 0.0
+	if who == "kim" and mode == "counter" and ev == "": gj.gtorso.position.y += absf(sin(age * 9.0)) * 0.012
 func _do_counter(dt: float) -> void:
 	_guest_pose(dt, 0); var walk := smoothstep(0.0, 0.7, clock); guest.position.x = lerpf(1.0, SEAT, walk); guest.position.y = base_y + absf(sin(walk * PI * 3.0)) * 0.03
 	if clock > 0.55 and not dealt: _open()
@@ -377,13 +486,19 @@ func _do_counter(dt: float) -> void:
 	if not todo.is_empty():
 		next_item -= dt
 		if next_item < 0: _take()
-	var left := items.filter(func(d): return d.state in ["wait", "drop"]).size()
+	var left := items.filter(func(d): return d.state in ["wait", "drop", "slide"]).size()
+	if tip_left > 0: tip_left = maxf(0.0, tip_left - dt * 11.0)
+	if ev == "" and who == "yuna" and left > 1:
+		snap_t -= dt
+		if snap_t < 0: _swap_goods()
+	if boombox.visible: boombox.scale = Vector3.ONE * (0.92 + 0.05 * exp(-fposmod(clock * 118.0 / 60.0, 1.0) * 6.0))
 	if sneaks > 0 and left <= 1:   # one more, and one more: the line goes on if the finger stays down
 		sneaks -= 1; _deal(3, ["choco", "chips_a", "chips_b", "chips_c", "juice"], [4, 6, 8, 2, 0]); hud.talk("하나만 더요!" if sneaks == 1 else "이것도요!"); cheer = maxf(cheer, 0.6); Sound._play(Sound.sfx_pop, 1.3, -6.0); return
 	if thief.visible:
 		if clock > 12.0 or (left == 0 and clock > 3.8): _spot_thief()
 	elif left == 0 and todo.is_empty():
-		if waves > 0: waves -= 1; _deal()
+		for d in items: if d.kind == "ghost" and d.state == "boo": d.state = "gone"; _spark(d.n.global_position)
+		if waves > 0: waves -= 1; _deal(6); _haunt(4)
 		else: _bye()
 func _do_alarm(dt: float) -> void:
 	_guest_pose(dt, 1); thief.rotation.y = lerp_angle(thief.rotation.y, 0.0 if clock < 0.7 else PI, minf(1, dt * 12)); _run_pose(clock * 16, 0.0 if clock < 0.7 else 1.0); tj.torso.rotation.x = -0.2 if clock < 0.7 else 0.2; tj.head.rotation.y = 0

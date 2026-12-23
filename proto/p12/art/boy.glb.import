@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cogjsbcpteg1c"
-path="res://.godot/imported/guest.glb-aaa41b541531f0be59d289c532d4846d.scn"
+uid="uid://betjosxysg35c"
+path="res://.godot/imported/boy.glb-cd79fc63ab6b22b464cf99b560b8a9da.scn"
 
 [deps]
 
-source_file="res://art/guest.glb"
-dest_files=["res://.godot/imported/guest.glb-aaa41b541531f0be59d289c532d4846d.scn"]
+source_file="res://art/boy.glb"
+dest_files=["res://.godot/imported/boy.glb-cd79fc63ab6b22b464cf99b560b8a9da.scn"]
 
 [params]
 
@@ -23,9 +23,9 @@ nodes/root_scale=1.0
 nodes/import_as_skeleton_bones=false
 nodes/use_name_suffixes=true
 nodes/use_node_type_suffixes=true
-meshes/ensure_tangents=true
+meshes/ensure_tangents=false
 meshes/generate_lods=true
-meshes/create_shadow_meshes=true
+meshes/create_shadow_meshes=false
 meshes/light_baking=1
 meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false
