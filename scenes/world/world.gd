@@ -38,6 +38,8 @@ const WIDEST := 860.0
 var _slow := 0.016            # seconds per frame, smoothed
 var _calm := 0.0               # time since the picture last changed size
 var _detail := 1.0
+var _before := 0.0             # seconds per frame before the last try
+var _settled := false
 var party := 0.0              # what you see now, eased towards party_to
 var party_to := 0.0
 var crowd := 0.0              # 0..1 dancers peek in when you are on a roll
@@ -233,13 +235,22 @@ func _process(delta: float) -> void:
 
 
 ## Sharp phones have far more pixels than these soft shapes need: the 3D picture is drawn at most
-## WIDEST pixels wide (text and buttons stay sharp), and smaller still where the frames come late.
+## WIDEST pixels wide (text and buttons stay sharp). Where frames come late it tries smaller ones, and
+## goes back if that does not help (a phone saving power shows 30 frames whatever we draw).
 func _keep_light(delta: float) -> void:
-	_slow = lerpf(_slow, minf(delta, 0.1), 0.02)
-	_calm += delta
-	if _calm > 3.0 and _slow > 1.0 / 45.0 and _detail > 0.55:
-		_detail -= 0.15
+	if delta < 0.12:   # longer gaps: the page was in the background
+		_slow = lerpf(_slow, delta, 0.02)
+		_calm += delta
+	if _calm > 4.0 and not _settled:
 		_calm = 0.0
+		if _before > 0.0 and _slow > _before * 0.88:   # no gain
+			_detail += 0.2
+			_settled = true
+		elif _slow > 1.0 / 45.0 and _detail > 0.65:
+			_before = _slow
+			_detail -= 0.2
+		else:
+			_before = 0.0
 	var win := get_window()
 	var want := clampf(WIDEST * _detail / maxf(float(win.size.x), 1.0), 0.3, 1.0)
 	if absf(want - win.scaling_3d_scale) > 0.01:
