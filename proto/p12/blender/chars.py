@@ -4,7 +4,7 @@ from mathutils import Vector
 O=HERE+"out/"
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
 C={"skin":((.80,.50,.36),.42),"skin2":((.87,.60,.46),.42),"blush":((.84,.46,.35),.5),"black":((.022,.022,.03),.75),"mask":((.012,.012,.02),.35),"cream":((.80,.76,.68),.85),"stripe":((.035,.035,.06),.85),
- "pants":((.05,.06,.10),.85),"shoe":((.55,.09,.06),.4),"sole":((.85,.84,.80),.6),"white":((.92,.92,.90),.12),"iris":((.10,.05,.025),.08),"iris2":((.05,.16,.12),.08),"mouth":((.22,.04,.05),.5),"sack":((.42,.27,.14),.9),"rope":((.65,.48,.28),.9),
+ "pants":((.05,.06,.10),.85),"shoe":((.55,.09,.06),.4),"sole":((.85,.84,.80),.6),"white":((.92,.92,.90),.12),"iris":((.10,.05,.025),.08),"iris2":((.05,.16,.12),.08),"mouth":((.22,.04,.05),.5),"lip":((.13,.035,.03),.6),"tongue":((.72,.22,.22),.5),"sack":((.42,.27,.14),.9),"rope":((.65,.48,.28),.9),
  "hair":((.035,.02,.018),.38),"hood":((.055,.23,.20),.88),"hood2":((.045,.18,.16),.9),"red":((.62,.05,.07),.3),"glove":((.10,.10,.13),.6),"metal":((.7,.7,.72),.25)}
 M={}
 for k,(c,r) in C.items():
@@ -48,11 +48,25 @@ def face(h,z,skin,iris,angry):   # everything on the head; z = centre of the hea
     ell(h,(0,0,z),(.225,.215,.235),skin,seg=40); ell(h,(0,-.03,z-.11),(.175,.165,.13),skin,seg=36)
     for x in(-1,1):
         ell(h,(x*.222,.01,z-.03),(.035,.05,.062),skin); ell(h,(x*.238,-.01,z-.03),(.016,.03,.04),"blush")
-        ell(h,(x*.082,-.158,z+.012),(.062,.055,.066),"white"); ell(h,(x*.074,-.196,z+.008),(.033,.022,.037),iris); ell(h,(x*.074,-.212,z+.008),(.018,.010,.021),"mask"); ell(h,(x*.062,-.219,z+.024),(.008,.005,.009),"white",seg=12)
-        # upper lid
-        ell(h,(x*.083,-.152,z+(.040 if angry else .052)),(.069,.058,.046 if angry else .036),"mask" if angry else skin,(0,x*(16 if angry else -5),0))
+        if angry:
+            ell(h,(x*.082,-.158,z+.012),(.062,.055,.066),"white"); ell(h,(x*.074,-.196,z+.008),(.033,.022,.037),iris); ell(h,(x*.074,-.212,z+.008),(.018,.010,.021),"mask"); ell(h,(x*.062,-.219,z+.024),(.008,.005,.009),"white",seg=12)
+            ell(h,(x*.083,-.152,z+.040),(.069,.058,.046),"mask",(0,x*16,0))
+        else:   # the guest: no lids (they read as sad or puffy), big dark eyes on their own joint so they can blink
+            e=joint("geye"+("L" if x>0 else "R"),(x*.082,-.158,z+.006),h); ell(e,(x*.082,-.160,z+.006),(.054,.050,.064),"white"); ell(e,(x*.077,-.186,z+.004),(.040,.028,.049),iris); ell(e,(x*.075,-.203,z+.002),(.026,.013,.033),"mask")
+            ell(e,(x*.075-.014,-.213,z+.022),(.011,.006,.013),"white",seg=14); ell(e,(x*.075+.013,-.213,z-.014),(.006,.004,.007),"white",seg=12)
         ell(h,(x*.118,-.148,z-.078),(.036,.028,.022),"blush")
     ell(h,(0,-.225,z-.045),(.038,.042,.036) if not angry else (.056,.062,.050),skin); 
+def skin_y(x,z,c):   # front of the face (skull and jaw) at x, z; c = centre of the head
+    q=lambda x,z,cy,cz,a,b,d: cy-b*math.sqrt(max(0,1-(x/a)**2-((z-cz)/d)**2))
+    return min(q(x,z,0,c,.225,.215,.235),q(x,z,-.03,c-.11,.175,.165,.13))
+def grin(par,c,z,w,deep,mat,lift,top=0.0,bot=1.0,n=16,rows=5):   # open smile laid on the face: corners up; top..bot picks a band of it
+    v=[];f=[]
+    for k in range(n+1):
+        u=-1+2*k/n; x=u*w; zt=z+.020*u*u; d=deep*max(0,1-u*u)**.55
+        for j in range(rows+1): zz=zt-d*(top+(bot-top)*j/rows); v.append((x,skin_y(x,zz,c)-lift,zz))
+    for k in range(n):
+        for j in range(rows): a=k*(rows+1)+j; f.append((a+1,a+rows+2,a+rows+1,a))
+    me=bpy.data.meshes.new("g"); me.from_pydata(v,[],f); me.materials.append(M[mat]); me.shade_smooth(); return link(bpy.data.objects.new("g",me),par)
 G={}
 # ------------------------------------------------ the thief
 t=joint("thief",(0,0,0)); hip=joint("hips",(0,0,.46),t); tor=joint("torso",(0,0,.50),hip)
@@ -99,11 +113,14 @@ lathe(gt,[(.10,1.045),(.150,1.055),(.170,1.09),(.150,1.13),(.10,1.135)],["hood2"
 tube(gt,[(-.05,-.155,1.08),(-.055,-.175,1.0),(-.05,-.175,.90)],[.009,.009,.009],"cream"); tube(gt,[(.05,-.155,1.08),(.055,-.175,1.0),(.058,-.172,.93)],[.009,.009,.009],"cream")
 tube(gt,[(-.13,-.150,.60),(-.10,-.172,.72),(.10,-.172,.72),(.13,-.150,.60)],[.007]*4,"hood2")
 gh=joint("ghead",(0,0,1.14),gt); face(gh,1.34,"skin2","iris2",False)
-tube(gh,[(-.055,-.192,1.232),(-.02,-.205,1.216),(.02,-.205,1.216),(.06,-.190,1.236)],[.006,.009,.009,.006],"mouth")
-for x in(-1,1): tube(gh,[(x*.035,-.208,1.428),(x*.08,-.205,1.448),(x*.135,-.178,1.432)],[.010,.013,.007],"hair")
+sm=joint("gsmile",(0,-.19,1.232),gh); tube(sm,[(u*.062,skin_y(u*.062,1.224+.026*u*u,1.34)-.002,1.224+.026*u*u) for u in (-1,-.6,-.2,.2,.6,1)],[.0035,.005,.0055,.0055,.005,.0035],"lip")
+lg=joint("glaugh",(0,-.19,1.238),gh); grin(lg,1.34,1.238,.052,.046,"mouth",.003); grin(lg,1.34,1.238,.036,.045,"tongue",.005,.62,.97,rows=2)
+oh=joint("goh",(0,-.19,1.215),gh); ell(oh,(0,skin_y(0,1.215,1.34),1.215),(.024,.010,.030),"mouth")
+bw=joint("gbrow",(0,-.2,1.44),gh)
+for x in(-1,1): tube(bw,[(x*q,skin_y(x*q,w,1.34)-.006,w) for q,w in ((.045,1.436),(.080,1.450),(.118,1.438))],[.007,.009,.006],"hair")
 ell(gh,(0,.035,1.40),(.238,.215,.205),"hair",seg=40); import random; random.seed(4)
 for i in range(15):   # fringe and crown locks
-    a=-1.25+2.5*i/14; x=math.sin(a); y=-math.cos(a); l=.07+.05*random.random()
+    a=-1.25+2.5*i/14; x=math.sin(a); y=-math.cos(a); l=.035+.045*random.random()
     tube(gh,[(x*.10,y*.08,1.60),(x*.20,y*.19-.0,1.565),(x*.237,y*.228,1.50-.0),(x*.225+.03*random.uniform(-1,1),y*.226,1.50-l)],[.05,.052,.040,.004],"hair",3)
 for i in range(9): a=6.28*i/9; tube(gh,[(0,.03,1.60),(math.sin(a)*.09,.03+math.cos(a)*.09,1.645),(math.sin(a+.5)*.17,.03+math.cos(a+.5)*.16,1.60)],[.05,.045,.004],"hair",3)
 lathe(gh,[(.0,0)],["red"]) if False else None
@@ -126,6 +143,7 @@ for r,n in((t,"thief"),(g,"guest")):
             bpy.context.view_layer.objects.active=ms[0]; bpy.ops.object.join(); ms[0].name=j.name+"_mesh"
     for o in sc.objects: o.select_set(o is r or o in r.children_recursive)
     bpy.ops.export_scene.gltf(filepath=O+n+".glb",use_selection=True,export_format="GLB"); print("CHAR",n,tris(r))
+if "fast" in sys.argv: sys.exit()
 g.location=(1.0,0,-.1)
 def lamp(loc,e,col,s):
     l=bpy.data.lights.new("l","AREA"); l.energy=e; l.color=col; l.size=s; o=bpy.data.objects.new("l",l); o.location=loc; o.rotation_euler=(Vector((.5,0,.9))-Vector(loc)).to_track_quat("-Z","Y").to_euler(); sc.collection.objects.link(o)

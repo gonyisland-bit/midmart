@@ -15,7 +15,7 @@ var cash := 0.0; var shown := 0.0; var combo := 0; var quiet := 0.0
 var down := false; var trail := PackedVector2Array(); var tip := Vector2(195, 700); var aim := Vector2(195, 640)
 var run := 0.0; var gap := 3.7; var speed := 0.0; var next_throw := 0.0; var fall := 0.0; var thief_z := -7.0; var spotted := false
 var power := Vector3.ONE; var power_to := Vector3.ONE; var siren := 0.0; var torch := 0.0; var bot := false; var show_fps := false; var shots := []; var shot_dir := ""; var age := 0.0; var frame := 0
-var start := "counter"; var waves := 0; var codes: Array[StandardMaterial3D] = []
+var start := "counter"; var waves := 0; var cheer := 0.0; var brow_y := 0.0; var codes: Array[StandardMaterial3D] = []
 var mus := {}; var blob_mat: ShaderMaterial; var step_t := 0.0; var bench := 0.0; var low := false
 
 func _ready() -> void:
@@ -107,7 +107,7 @@ func _joints(root: Node) -> Dictionary:
 func _blob(par: Node3D, w: float, at := Vector3(0, 0.004, 0)) -> MeshInstance3D:
 	var q := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(w, w); q.mesh = pm; q.material_override = blob_mat; q.position = at; par.add_child(q); return q
 func _people() -> void:
-	guest = load("res://art/guest.glb").instantiate(); add_child(guest); _dress(guest); gj = _joints(guest); guest.position = Vector3(-0.07, -0.13, -1.86)
+	guest = load("res://art/guest.glb").instantiate(); add_child(guest); _dress(guest); gj = _joints(guest); brow_y = gj.gbrow.position.y; guest.position = Vector3(-0.07, -0.13, -1.86)
 	thief = load("res://art/thief.glb").instantiate(); add_child(thief); _dress(thief); tj = _joints(thief); _blob(thief, 0.95)
 	var p: Node = load("res://art/props.glb").instantiate(); _dress(p, false)
 	for k in KINDS + ["scanner", "bag", "sign"]: var n: Node3D = p.find_child(k, true, false); n.owner = null; n.get_parent().remove_child(n); n.transform = Transform3D.IDENTITY; props[k] = n
@@ -182,7 +182,7 @@ func _drag(p: Vector2) -> void:
 	_sweep(aim, p); aim = p; trail.append(p)
 	if trail.size() > 26: trail = trail.slice(trail.size() - 26)
 func _lift() -> void:
-	if combo >= 4: Sound.play_line(); cash += combo * 5; hud.say("한 줄 x%d!" % combo, Color(1, 0.86, 0.36), 1.2)
+	if combo >= 4: cheer = 1.0; Sound.play_line(); cash += combo * 5; hud.say("한 줄 x%d!" % combo, Color(1, 0.86, 0.36), 1.2)
 	combo = 0
 var bot_i = null; var bot_rest := 0.8
 func _bot(dt: float) -> void:   # draws like a person: glides from barcode to barcode
@@ -253,8 +253,13 @@ func _run_pose(ph: float, amp: float) -> void:
 	_arms(s * 1.0 * amp, -2.35, -1.35, -0.9); tj.armL.rotation.z = 0.35 * amp; tj.armR.rotation.z = -0.2
 	tj.hips.position.y = 0.46 + absf(cos(ph)) * 0.075 * amp; tj.torso.rotation = Vector3(0.18 * amp, s * 0.20 * amp, sin(ph) * 0.06); tj.torso.scale = Vector3(1, 1, 1) + Vector3(1, -1.4, 1) * 0.035 * cos(ph * 2.0) * amp; tj.sack.rotation = Vector3(sin(ph * 2) * 0.10, 0, s * 0.14) * amp
 func _guest_pose(dt: float, scared: float) -> void:
-	var look := clampf(aim.x / get_viewport().get_visible_rect().size.x - 0.5, -0.5, 0.5); gj.ghead.rotation.y = lerpf(gj.ghead.rotation.y, look * 0.7 if scared < 0.5 else 2.3, minf(1, dt * 7)); gj.ghead.rotation.x = lerpf(gj.ghead.rotation.x, 0.24 if scared < 0.5 else -0.05, minf(1, dt * 6)); gj.ghead.rotation.z = sin(age * 3.8) * 0.035
-	gj.gtorso.position.y = 0.6 + absf(sin(age * 3.8)) * 0.008 + scared * absf(sin(age * 16)) * 0.02
+	var look := clampf(aim.x / get_viewport().get_visible_rect().size.x - 0.5, -0.5, 0.5); gj.ghead.rotation.y = lerpf(gj.ghead.rotation.y, look * 0.7 if scared < 0.5 else (0.0 if clock < 0.45 else 2.3), minf(1, dt * 7)); gj.ghead.rotation.x = lerpf(gj.ghead.rotation.x, (0.15 - cheer * 0.17) if scared < 0.5 else -0.05, minf(1, dt * 6)); gj.ghead.rotation.z = sin(age * 3.8) * 0.035
+	cheer = maxf(0.0, cheer - dt * 0.7); var oops := scared > 0.5   # face: smiles, blinks, beams after a good line, gasps at the thief
+	var beam := cheer > 0.15 and not oops
+	gj.gsmile.visible = not oops and not beam; gj.glaugh.visible = beam; gj.goh.visible = oops; gj.glaugh.scale = Vector3.ONE * (0.8 + 0.3 * cheer); gj.gbrow.position.y = brow_y + 0.010 * maxf(cheer, scared)
+	var shut := clampf(1.0 - absf(fmod(age, 3.4) - 0.09) / 0.09, 0.0, 1.0)
+	for k in ["geyeL", "geyeR"]: gj[k].scale = Vector3(1.0, (1.0 - 0.92 * shut) * (1.0 + 0.10 * scared), 1.0)
+	gj.gtorso.position.y = 0.6 + absf(sin(age * 3.8)) * 0.008 + cheer * absf(sin(age * 11.0)) * 0.03 + scared * absf(sin(age * 16)) * 0.02
 	for s in [["L", 1.0], ["R", -1.0]]: gj["garm" + s[0]].rotation = Vector3(-0.42 - scared * 2.0, 0, s[1] * (0.10 + scared * 0.25)); gj["gfore" + s[0]].rotation = Vector3(-1.02 + scared * 0.6, 0, 0)
 func _do_counter(dt: float) -> void:
 	_guest_pose(dt, 0)
