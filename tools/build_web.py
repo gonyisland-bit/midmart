@@ -110,6 +110,9 @@ for name, ctype in {"index.wasm": "application/wasm", "index.pck": "application/
     if name in precompressed:
         h.append({"key": "Content-Encoding", "value": "br"})
     headers.append({"source": "/" + name, "headers": h})
+# keep the headers of the look prototype in lab/ (tools/build_lab.py)
+if (ROOT / "vercel.json").exists():
+    headers += [h for h in json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))["headers"] if h["source"].startswith("/lab")]
 (OUT / "vercel.json").write_text(json.dumps({"headers": headers}, indent=2))
 
 total_raw = total_gz = 0
