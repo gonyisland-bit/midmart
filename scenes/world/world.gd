@@ -34,6 +34,10 @@ var basket: MeshInstance3D
 var cat: Cat
 var gun: MeshInstance3D
 var beat := 0.0
+const WIDEST := 860.0
+var _slow := 0.016            # seconds per frame, smoothed
+var _calm := 0.0               # time since the picture last changed size
+var _detail := 1.0
 var party := 0.0              # what you see now, eased towards party_to
 var party_to := 0.0
 var crowd := 0.0              # 0..1 dancers peek in when you are on a roll
@@ -168,6 +172,7 @@ func _process(delta: float) -> void:
 	cam.fov = rad_to_deg(2.0 * atan(HALF * vp.y / 640.0))   # taller phones see more, same scale
 	cam.h_offset = _shake.x * 0.0115
 	cam.v_offset = -_shake.y * 0.0115
+	_keep_light(delta)
 	party = move_toward(party, party_to, delta * 3.0)
 	RenderingServer.global_shader_parameter_set("party", party)
 	RenderingServer.global_shader_parameter_set("beat", beat)
@@ -181,7 +186,7 @@ func _process(delta: float) -> void:
 		f.position = customer.position + Vector3(1.5 * (i * 2 - 1), 0.12 * absf(sin((beat + i) * PI * 0.5)), -0.85)
 		f.scale = Vector3.ONE * 0.86
 		f.pose = customer.pose
-		f.style = customer.style + i + 1
+		f.style = customer.style   # one dance, together
 		f.beat = beat + 0.5 * i
 		f.energy = 1.0
 		f.mood(customer._mood)
@@ -192,7 +197,9 @@ func _process(delta: float) -> void:
 		d.visible = show > 0.02
 		d.pose = "dance" if party > 0.3 or crowd > 0.75 else "idle"
 		d.energy = 1.0
-		d.beat = beat + (0.0 if i % 2 == 0 else 1.0)
+		if party > 0.3 and party_to > 0.5:   # everybody does the guest's dance
+			d.style = customer.style
+		d.beat = beat
 		var x: float = [-1.75, 1.75, -2.75, 2.75, 0.0][i]
 		d.position = Vector3(x * (2.6 - 1.6 * smoothstep(0.0, 0.6, show)), FLOOR_Y, -4.3 - (i / 2) * 0.55)
 		if i == 4:
@@ -223,6 +230,20 @@ func _process(delta: float) -> void:
 	bag.position = _bag_to if _carried and bag.position.distance_to(_bag_to) < 0.4 else bag.position.lerp(_bag_to, ease)
 	bag.rotation.z = 0.12 * sin(beat * PI * 2.0) if _carried else 0.0
 	bag.scale = Vector3(1.0 + 0.06 * _bag_kick, 1.0 - 0.09 * _bag_kick, 1.0 + 0.06 * _bag_kick) * maxf(_bag_size, 0.01)
+
+
+## Sharp phones have far more pixels than these soft shapes need: the 3D picture is drawn at most
+## WIDEST pixels wide (text and buttons stay sharp), and smaller still where the frames come late.
+func _keep_light(delta: float) -> void:
+	_slow = lerpf(_slow, minf(delta, 0.1), 0.02)
+	_calm += delta
+	if _calm > 3.0 and _slow > 1.0 / 45.0 and _detail > 0.55:
+		_detail -= 0.15
+		_calm = 0.0
+	var win := get_window()
+	var want := clampf(WIDEST * _detail / maxf(float(win.size.x), 1.0), 0.3, 1.0)
+	if absf(want - win.scaling_3d_scale) > 0.01:
+		win.scaling_3d_scale = want
 
 
 func kick_basket() -> void:

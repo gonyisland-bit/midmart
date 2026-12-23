@@ -1,8 +1,9 @@
 extends Node
-## Beep fever: the gauge is full, the shop turns into a club. For nine seconds products rain down
-## and everything you touch counts, tapped or swept. No customers waiting, no mistakes.
+## The closing party: once a night, after the last customer, if the gauge was filled. One guest, one
+## dance that everybody joins; products rain down and everything you touch counts, tapped or swept.
 
-const SECONDS := 9.0
+const SECONDS := 13.0
+const FINALE := 4.0            # the last seconds pour
 const EVERY := 0.17
 const MOST := 11
 const PAY := 3
@@ -18,6 +19,7 @@ var hits: int = 0
 var earned: int = 0
 var left: float = 0.0
 var _drop_t: float = 0.0
+var _last: bool = false
 
 
 func start() -> void:
@@ -26,8 +28,9 @@ func start() -> void:
 	earned = 0
 	left = SECONDS
 	_drop_t = 0.0
+	_last = false
 	main.world.party_to = 1.0
-	main.world.customer.style = [0, 1, 2, 3, 5].pick_random()
+	main.world.customer.style = [0, 1, 3, 5][main.night % 4]   # one dance tonight, another tomorrow
 	main.world.customer.pose = "dance"
 	main.world.customer.mood("happy")
 	main.audio.party = true
@@ -37,7 +40,7 @@ func start() -> void:
 	main.spill.reach = 16.0
 	main.spill.moving = true
 	main.fx.flash(Color(1, 0.5, 0.9, 0.7))
-	main.fx.big_text("삑 피버!", 300, Color(1, 0.9, 0.3), 52)
+	main.fx.big_text("마감 파티!", 300, Color(1, 0.9, 0.3), 50)
 	main.fx.shake(0.5)
 	SoundManager.play_fever()
 	SoundManager.haptic(60)
@@ -49,9 +52,14 @@ func _process(delta: float) -> void:
 	left -= delta
 	main.stage.patience(left / SECONDS)
 	_drop_t -= delta
-	if _drop_t <= 0.0 and left > 0.5 and main.spill.items.size() < MOST:
-		_drop_t = EVERY
-		main.spill.drop(main.D.GOLD if randf() < 0.06 else main.D.ITEMS.pick_random())
+	if not _last and left < FINALE:
+		_last = true
+		main.fx.big_text("막판 스퍼트!", 300, Color(1, 0.9, 0.3), 40)
+		main.fx.confetti()
+		SoundManager.play_line()
+	if _drop_t <= 0.0 and left > 0.5 and main.spill.items.size() < MOST + (4 if _last else 0):
+		_drop_t = EVERY * (0.6 if _last else 1.0)
+		main.spill.drop(main.D.GOLD if randf() < (0.2 if _last else 0.06) else main.D.ITEMS.pick_random())
 	if left <= 0.0:
 		stop()
 		over.emit()
@@ -78,7 +86,6 @@ func hit(p: Node2D) -> void:
 	if hits % 10 == 0:
 		main.tips += 20
 		earned += 20
-		main.world.customer.style += 1
 		main.fx.confetti()
 		main.fx.big_text(tr("%d연타!") % hits + " " + tr(CHEERS.pick_random()), 312, Color(1, 0.88, 0.42), 30)
 		SoundManager.play_line()

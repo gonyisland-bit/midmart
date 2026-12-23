@@ -3,6 +3,8 @@ extends Node2D
 ## customer's phone). The game sees a point on the screen (= the barcode); the toy you see is a
 ## 3D model standing at that point.
 
+signal put(p: Node2D)        # the end of a tour: now it really lies there
+
 const Goods := preload("res://scenes/world/goods.gd")
 const Kit := preload("res://scenes/world/kit.gd")
 const LAND := 0.38          # seconds from the customer's hands to the counter
@@ -23,6 +25,7 @@ var ghost: bool = false
 var small: float = 1.0
 var hop: float = 1.0        # how high it flies in
 var age: float = 0.0
+var air: bool = false       # thrown: can be scanned while it flies
 
 var _from: Vector2
 var _turn: float
@@ -36,6 +39,12 @@ var _bag_t: float = -1.0
 var _at0: Vector3
 var _size0: float
 var _code_id: int
+
+var _tour: Array = []       # what the hand (or the throw) still does with it: [seconds, to, height, arc]
+var _leg_t: float = 0.0
+var _ground: Vector2        # the point on the counter it hangs over
+var _height: float = 0.0
+var _leg_from := Vector3.ZERO
 
 static var _shadow_mesh: PlaneMesh
 
@@ -125,12 +134,53 @@ static func glow_texture() -> GradientTexture2D:
 	return _glow_tex
 
 
+## Can the laser read it?
 func landed() -> bool:
-	return age >= LAND * 0.8
+	return air and age > 0.12 if touring() else age >= LAND * 0.8
+
+
+func touring() -> bool:
+	return not _tour.is_empty()
+
+
+## A path of its own, always upright: held over the counter and taken back, or thrown.
+func tour(legs: Array, start: Vector2, height: float, catch := false) -> void:
+	_tour = legs
+	_leg_t = 0.0
+	_ground = start
+	_height = height
+	_leg_from = Vector3(start.x, start.y, height)
+	air = catch
+	inside = false
+	if is_inside_tree():
+		_update()
+
+
+func _travel(delta: float) -> void:
+	_leg_t += delta
+	var leg: Array = _tour[0]
+	var u := clampf(_leg_t / float(leg[0]), 0.0, 1.0)
+	var e := u if air else smoothstep(0.0, 1.0, u)
+	_ground = Vector2(_leg_from.x, _leg_from.y).lerp(leg[1], e)
+	_height = lerpf(_leg_from.z, float(leg[2]), e) + float(leg[3]) * 4.0 * u * (1.0 - u)
+	if u < 1.0:
+		return
+	_leg_t = 0.0
+	_leg_from = Vector3(leg[1].x, leg[1].y, float(leg[2]))
+	_tour.pop_front()
+	if _tour.is_empty():   # it stays
+		home = leg[1]
+		_from = home
+		_spin = 0.0
+		age = LAND
+		air = false
+		put.emit(self)
 
 
 func advance(delta: float, area: Rect2) -> void:
 	age += delta
+	if touring() and age >= 0.0:
+		_travel(delta)
 	if vel != Vector2.ZERO and landed() and not done:
 		home += vel * delta
 		_turn += vel.x * delta * 0.035
@@ -157,7 +207,9 @@ func leap(to: Vector2) -> void:
 	_from = position
 	home = to
 	inside = false
-	_spin = sin(_turn) * 0.2 + (TAU if to.x > position.x else -TAU)
+	_tour = []
+	air = false
+	_spin = sin(_turn) * 0.2
 	age = 0.0
 
 
@@ -173,12 +225,17 @@ func _update() -> void:
 	var lift := 1.5 * hop * sin(u * PI)
 	if ghost:
 		lift += 0.12 + 0.1 * sin(age * 2.4 + _phase)
-	var ground: Vector3 = world.at(position)
+	if touring():
+		lift = _height + (0.12 if ghost else 0.0)
+		e = 1.0
+	var ground: Vector3 = world.at(_ground if touring() else position)
 	var depth: float = (ground - world.EYE).length()
 	var size := 0.72 * small * pow(depth / 9.3, 0.8)
-	var squash := 1.0 + 0.3 * sin(clampf((age - LAND) / 0.22, 0.0, 1.0) * PI) if age < LAND + 0.22 else 1.0
+	var squash := 1.0 + 0.3 * sin(clampf((age - LAND) / 0.22, 0.0, 1.0) * PI) if age < LAND + 0.22 and not touring() else 1.0
 	var groove: float = world.party * 0.16 * sin(world.beat * PI + _phase)
 	_model.position = ground + Vector3(0, lift, 0)
+	if touring():   # the barcode is where you see it
+		position = world.screen(_model.position)
 	var fizz := 0.09 * sin(age * 45.0) if shy else 0.0
 	_model.rotation = Vector3(LEAN, 0, fizz - lerpf(_spin, sin(_turn) * 0.24 + groove, e))
 	_model.scale = Vector3(size * squash, size * (2.0 - squash), size * squash)

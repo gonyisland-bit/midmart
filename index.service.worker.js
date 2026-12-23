@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1797947130|1804722';
+const CACHE_VERSION = '1798039037|1146993';
 /** @type {string} */
 const CACHE_PREFIX = 'Midnight Mart: B-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;

@@ -99,7 +99,7 @@ func _process(delta: float) -> void:
 			main.choose(perk if perk != "" else main.offers.pick_random()["id"])
 	elif main.state == "result" and _idle > 1.0:
 		if _idle - delta <= 1.0:
-			print("NIGHT %d %s perk=%s tips=%d served=%d angry=%d lines=%d longest=%d fever=%d items=%d sec=%.0f" % [main.night, "WALK" if main.angry >= main.hearts else "done", main.perk, main.tips, main.served, main.angry, main.lines, main.best_chain, main.fevers, main.sold.size(), _t])
+			print("NIGHT %d %s perk=%s tips=%d served=%d angry=%d lines=%d longest=%d party=%d full_at=%d air=%d items=%d sec=%.0f" % [main.night, "WALK" if main.angry >= main.hearts else "done", main.perk, main.tips, main.served, main.angry, main.lines, main.best_chain, main.fevers, main.party_at, main.air_all, main.sold.size(), _t])
 			snap("n%d_9receipt" % main.night)
 		elif _idle > 1.6:
 			if main.night >= last:
@@ -189,6 +189,9 @@ func _play(delta: float) -> void:
 		for q in todo:
 			if q.sale:
 				p = q
+	for k in ["drip", "tease", "toss", "whim"]:
+		if main.order[k] and main.chain == 2:
+			snap("n%d_%s" % [main.night, k])
 	for k in ["selfie", "sneak", "gold", "sale", "cola"]:
 		if main.order[k] and main.chain == 2:
 			snap("n%d_%s" % [main.night, k])

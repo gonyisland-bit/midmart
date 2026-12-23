@@ -9,7 +9,7 @@ const SONGS := {
 	"sync": {"name": "칼군무", "kind": "아이돌 댄스", "bpm": 112.0, "moves": ["stomp", "frame", "lean", "frame"], "a": Color(1.0, 0.2, 0.25), "b": Color(0.35, 0.45, 1.0), "snap": 0.38},
 	"waack": {"name": "왁킹", "kind": "스트리트 댄스", "bpm": 118.0, "moves": ["roll", "throw", "roll", "disco"], "a": Color(1.0, 0.6, 0.2), "b": Color(0.8, 0.3, 1.0), "snap": 0.6},
 	"piano": {"name": "아마피아노", "kind": "클럽 댄스", "bpm": 112.0, "moves": ["low", "kick", "low", "swing"], "a": Color(0.4, 1.0, 0.45), "b": Color(1.0, 0.7, 0.25), "snap": 0.95}}
-const ROUND := 16          # beats of one song
+const ROUND := 32          # beats: one stage is one song, twice through its four moves
 const KEYS := ["lax", "laz", "lfx", "lfz", "rax", "raz", "rfx", "rfz", "llx", "llz", "lkx", "rlx", "rlz", "rkx", "tx", "ty", "tz", "hy", "sx", "jump", "nx", "ny", "nz", "yaw"]
 # Arms: x forward/up (minus), z out to the side. Legs the same. k = knee, t = torso, h = hips, n = head, sx = step sideways. Left is the guest's left.
 const BASE := {"lax": -0.25, "laz": 0.25, "lfx": -0.6, "rax": -0.25, "raz": 0.25, "rfx": -0.6, "llz": 0.05, "rlz": 0.05}
@@ -108,7 +108,7 @@ func spot(id: String, b: float) -> Vector2:
 
 func begin(lead: String) -> void:
 	main.mode = "dance"; main.clock = 0; clock = 0; show(); _front(false); photo = null; learned = []
-	set_list = _pick(); turn = 0; got = 0; total = 0; energy = 0.55; main.best = 0
+	set_list = _pick().slice(0, 1); turn = 0; got = 0; total = 0; energy = 0.55; main.best = 0
 	var names: Array = main.cast.keys(); names.shuffle(); names.erase(lead); crew = [lead] + names.slice(0, 4) + ["thief"]
 	for c in main.cast.values(): c.n.hide()
 	for i in crew.size(): var n := _node(crew[i]); n.visible = i < 3; n.position = PLACE[i]; n.rotation = Vector3.ZERO
@@ -157,7 +157,7 @@ func step(dt: float) -> void:
 		var n := _node(crew[i]); if not n.visible: continue
 		var p: PackedFloat32Array
 		if state == "pose": p = pose_at("finish%d" % (i % FINISH.size()), 0.0, 0.5)
-		else: var mv: String = s.moves[clampi(floori(beat / 4.0), 0, 3)]; p = pose_at(mv, beat + (0.0 if song == "sync" else -0.04 * i), s.snap)
+		else: var mv: String = s.moves[posmod(floori(beat / 4.0), 4)]; p = pose_at(mv, beat + (0.0 if song == "sync" else -0.04 * i), s.snap)
 		apply(_j(crew[i]), n, p, 1.0 if state == "pose" else clampf(energy + 0.35, 0.65, 1.0), PLACE[i]); if crew[i] != "thief": main.face(main.cast[crew[i]], 1.0 if state == "pose" or energy > 0.7 else 0.0, 0.0)
 	# lights: two colours swap on the beat
 	var even := posmod(floori(beat), 2) == 0; var ca: Color = s.a if even else s.b; var cb: Color = s.b if even else s.a

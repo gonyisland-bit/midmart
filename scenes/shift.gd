@@ -23,12 +23,16 @@ const Guide := preload("res://scenes/game/guide.gd")
 const Style := preload("res://scenes/style.gd")
 const Lang := preload("res://scenes/lang.gd")
 const Card := preload("res://scenes/card.gd")
+const Shutter := preload("res://scenes/game/shutter.gd")
 const BotPlayer := preload("res://scenes/game/bot.gd")
 const ENDLESS_NIGHT := 9001   # ordinary nights count 1, 2, 3... without end
 const DAILY_NIGHT := 9002
 const DAILY_UNLOCK := 3        # nights to clear before the daily receipt opens
 const MAX_ANGRY := 3
 const TWIN_PAY := 40
+const NEED := 1.9              # the party gauge fills over most of a night: "fever" times this and a little
+const AIR_PAY := 12            # caught before it landed
+const AIR_ALL := 60
 const FISH := 3               # happy customers until the cat's punch is ready
 const CAT_NIGHT := 6          # the cat is a guest: this night, "fish" nights and the cat offer
 const PUNCH_MOST := 7         # things it hits in one go
@@ -71,7 +75,13 @@ var glare_t: float = 0.0       # the laser is in their eyes
 var rage_t: float = 0.0
 var combo: int = 0             # beeps in a row without a mistake, across customers
 var heat: float = 0.0          # fever gauge, in beeps
-var fevers: int = 0
+var fevers: int = 0            # 1 once tonight's party has been
+var party_ready: bool = false  # the gauge was filled: there will be a party at closing time
+var line_up: Array = []        # who went home happy so far
+var last_look: int = 6         # the last happy guest, who starts the dance
+var party_at: int = 0          # with which customer the gauge was filled (for the test player)
+var air_all: int = 0
+var air: int = 0               # caught in the air, this customer
 var stall_t: float = 0.0       # how long the counter has been empty while they dig in the basket
 var cust_tip: float = 0.0
 
@@ -96,6 +106,7 @@ var laser: Node2D
 var fx: Node2D
 var guide: Node2D
 var card: Node2D
+var shutter: Node2D
 
 var pose_t: float = 0.0        # the customer is busy with a photo or a snack
 var sold_now: int = 0           # beeps for this customer
@@ -133,6 +144,7 @@ func _ready() -> void:
 	spill.add_child(guide)
 	spill.moved.connect(_on_moved)
 	spill.added.connect(_on_added)
+	spill.acted.connect(_on_acted)
 	laser = Laser.new()
 	laser.world = world
 	laser.pressed.connect(_on_pressed)
@@ -147,6 +159,9 @@ func _ready() -> void:
 	frontend = Frontend.new()
 	frontend.main = self
 	add_child(frontend)
+	shutter = Shutter.new()
+	shutter.frontend = frontend
+	add_child(shutter)
 	card = Card.new()
 	card.frontend = frontend
 	card.theme_ui = frontend.theme_ui
@@ -282,6 +297,10 @@ func start_night(n: int) -> void:
 	combo = 0
 	heat = 0.0
 	fevers = 0
+	party_ready = false
+	line_up.clear()
+	air_all = 0
+	party_at = 0
 	best_chain = 0
 	cust_index = 0
 	sold.clear()
@@ -291,7 +310,7 @@ func start_night(n: int) -> void:
 	punching = false
 	hearts = MAX_ANGRY + int(perk == "heart")
 	if perk == "rocket":
-		heat = float(_cfg()["fever"]) * 0.6
+		heat = _need() * 0.4
 	spill.bonus = 11.0 if perk == "magnet" else (6.0 if perk == "giant" else 0.0)
 	spill.size = 1.28 if perk == "giant" else 1.0
 	spill.floaty = perk == "moon"
@@ -304,13 +323,62 @@ func start_night(n: int) -> void:
 	world.cat.dress(str(save["cat"]))
 	laser.enabled = true
 	schedule = Orders.schedule(night, int(_cfg()["customers"]))
-	SoundManager.play_chime()
-	fx.big_text(_night_name(), 300, Color(1, 0.85, 0.45), 40)
 	_mood_up()
+	stage.customers([], _crowd_size())
+	stage.set_hud(_night_name(), hearts, 0, _cfg()["goals"])
 	var my := run_id
-	await _wait(0.7)
+	shutter.write(_night_name(), "영업 시작!", _promise())
+	shutter.shut()
+	SoundManager.play_chime()
+	await _wait(1.0)
+	if my != run_id:
+		return
+	SoundManager.play_whoosh()
+	shutter.rise()
+	await _wait(0.45)
 	if my == run_id:
 		_next_customer()
+
+
+## What the night asks for, in one line.
+func _promise() -> String:
+	var c := _cfg()
+	if night == ENDLESS_NIGHT:
+		return tr("화난 손님 %d명이면 문 닫아요") % hearts
+	if (c["goals"] as Array).is_empty():
+		return tr("손님 %d명") % c["customers"]
+	return tr("손님 %d명 · 팁 $%d이면 통과") % [c["customers"], c["goals"][0]]
+
+
+## 0 when nobody knows how many will come.
+func _crowd_size() -> int:
+	return 0 if night == ENDLESS_NIGHT else int(_cfg()["customers"])
+
+
+## The night is over: the shutter comes down before the receipt.
+func _close_shop() -> void:
+	var my := run_id
+	var walked := angry >= hearts
+	state = "serving"
+	phase = "leave"
+	laser.cancel()
+	laser.enabled = false
+	stage.caption("")
+	stage.hush()
+	await _wait(0.25)
+	if my != run_id:
+		return
+	shutter.write(_night_name(), "오늘은 여기까지" if walked else "영업 끝!", tr("손님 %d명이 웃으며 갔어요") % served)
+	shutter.fall()
+	SoundManager.play_whoosh()
+	await _wait(0.5)
+	if my != run_id:
+		return
+	if not walked:
+		SoundManager.play_chime()
+	await _wait(1.0)
+	if my == run_id:
+		_end_night()
 
 
 ## Drop whatever is going on (restart, menu, end of the night).
@@ -336,6 +404,7 @@ func _stop() -> void:
 	world.customer.energy = 0.0
 	world.cat.energy = 0.0
 	world.cat.visible = false
+	shutter.gone()
 	card.close()
 
 
@@ -383,7 +452,15 @@ func _who_name() -> String:
 
 func _next_customer() -> void:
 	if cust_index >= int(_cfg()["customers"]):
-		_end_night()
+		if party_ready and fevers == 0:   # the last one left in a huff: somebody comes back to dance
+			var now := run_id
+			await stage.customer_in(last_look, false).finished
+			if now != run_id:
+				return
+			await _party()
+			if now != run_id:
+				return
+		_close_shop()
 		return
 	var my := run_id
 	var rng := RandomNumberGenerator.new()
@@ -391,6 +468,7 @@ func _next_customer() -> void:
 	order = Orders.make(cust_index, night, _cfg(), schedule, rng)
 	cust_index += 1
 	phase = "enter"
+	air = 0
 	strokes = 0
 	chain = 0
 	twin_t = false
@@ -408,6 +486,9 @@ func _next_customer() -> void:
 	_update_hud()
 	look = order["reg"].get("look", order["who"].get("look", 6))
 	world.friends_on = order["crowd"] and not order["king"]
+	if cust_index == _crowd_size() and not order["king"]:
+		fx.big_text("마지막 손님!", 330, Color(1, 0.85, 0.35), 40)
+		SoundManager.play_chime()
 	await stage.customer_in(look, order["ghost"], order["king"]).finished
 	if my != run_id:
 		return
@@ -473,7 +554,7 @@ func _on_swept(from: Vector2, to: Vector2) -> void:
 	if punching:
 		return
 	if phase == "play" or phase == "fever":
-		if to.distance_to(world.face_point()) < 48.0 and glare_t <= 0.0:
+		if to.distance_to(world.face_point()) < 48.0 and glare_t <= 0.0 and not order["toss"] and not order["whim"]:   # things fly past their face
 			_glare(to)
 		spill.sweep(from, to, _touched)
 
@@ -493,13 +574,19 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 		fx.float_text(p.position + Vector2(0, -46), "치이익!", Color(1, 0.8, 0.75), 20)
 		spill.flee(p)
 		return true
+	if p.air:
+		air += 1
+		air_all += 1
+		cust_tip += AIR_PAY
+		fx.float_text(p.position + Vector2(0, -74), tr("공중 삑! +$%d") % AIR_PAY, Color(0.55, 0.95, 1), 19)
+		SoundManager.play_pop()
 	spill.take(p)
 	if p.sale and sold_now == 0:
 		on_sale = true
 		fx.float_text(p.position + Vector2(0, -72), "첫 줄 팁 2배!", Color(1, 0.5, 0.55), 20)
 	sold_now += 1
 	if p.kind.has("gold"):
-		heat += float(_cfg()["fever"]) * float(p.kind["gold"])
+		heat += _need() * float(p.kind["gold"]) * 0.6
 		fx.confetti()
 		fx.float_text(p.position + Vector2(0, -72), "황금! 게이지 쑥!", Color(1, 0.88, 0.35), 21)
 		SoundManager.play_buy()
@@ -639,15 +726,53 @@ func _on_added(p: Node2D) -> void:
 		stage.say(_who_name(), D.SNEAK.pick_random())
 
 
+## They put things down one after another, in their own way.
+func _on_acted(what: String, p: Node2D) -> void:
+	match what:
+		"drip":
+			world.customer.pose = "give"
+			pose_t = 0.3
+			SoundManager.play_pop()
+		"tease", "snatch":
+			world.customer.pose = "give"
+			pose_t = 0.7
+			SoundManager.play_boing()
+			if what == "snatch":
+				fx.float_text(p.position + Vector2(0, -40), "쏙!", Color(1, 0.75, 0.9), 20)
+			if randf() < 0.45:
+				stage.say(_who_name(), (D.TEASE if what == "tease" else D.SNATCH).pick_random())
+		"toss":
+			world.customer.pose = "happy"
+			world.customer.mood("happy")
+			pose_t = 0.6
+			SoundManager.play_whoosh()
+			stage.hush()   # nothing may hide what flies
+			if randf() < 0.35:
+				fx.float_text(Vector2(180, 118), D.TOSS.pick_random(), Color(1, 0.95, 0.8), 20)
+
+
+func _need() -> float:
+	return float(_cfg()["fever"]) * (NEED + 0.08 * mini(night, 7))
+
+
 ## Combo and gauge drive the music, the customer's groove and the dancers in the back.
 func _mood_up() -> void:
-	var need := float(_cfg()["fever"])
+	var need := _need()
+	if heat >= need and not party_ready and fevers == 0:
+		party_ready = true
+		fx.big_text("마감 파티 확정!", 250, Color(1, 0.7, 0.9), 34)
+		fx.confetti()
+		SoundManager.play_buy()
+	if party_ready and bot and party_at == 0:
+		party_at = cust_index
+	if party_ready:   # won is won
+		heat = need
 	stage.combo = combo
 	stage.heat = heat / need
 	audio.heat = clampf((combo - 3) / 5.0, 0.0, 1.0) + clampf((combo - 14) / 10.0, 0.0, 1.0)
 	world.customer.energy = clampf(combo / 14.0, 0.0, 1.0)
 	world.cat.energy = world.customer.energy
-	world.crowd = clampf((heat / need - 0.55) / 0.45, 0.0, 1.0)
+	world.crowd = 0.7 * clampf((heat / need - 0.7) / 0.3, 0.0, 1.0) if fevers == 0 else 0.0   # they wait in the back
 
 
 ## A mistake: the customer minds, the music drops back.
@@ -754,10 +879,17 @@ func _paid() -> void:
 	else:
 		streak = 0
 		SoundManager.play_coin()
+	if order["toss"] and air > 0 and air == order["kinds"].size():
+		cust_tip += AIR_ALL
+		fx.float_text(Vector2(180, 424), tr("전부 공중에서! +$%d") % AIR_ALL, Color(0.55, 0.95, 1), 22)
+		fx.confetti()
 	var quick := int(maxf(0.0, left - 0.35) * order["kinds"].size() * 12.0)
 	var total := int(round((cust_tip + quick) * float(order["reg"].get("tip", 2.0 if order["king"] else 1.0)) * {"giant": 1.15, "moon": 1.4}.get(perk, 1.0)))
 	tips += total
 	served += 1
+	line_up.append(true)
+	stage.customers(line_up, _crowd_size())
+	last_look = look if not order["ghost"] else last_look
 	stage.set_dark(false)
 	stage.patience(-1.0)
 	stage.caption("")
@@ -792,7 +924,7 @@ func _goodbye(happy: bool) -> void:
 	if my != run_id:
 		return
 	if happy:
-		if heat >= float(_cfg()["fever"]) and not ghost:
+		if party_ready and fevers == 0 and not ghost and (night == ENDLESS_NIGHT or cust_index >= _crowd_size()):
 			await _party()
 			if my != run_id:
 				return
@@ -815,7 +947,7 @@ func _goodbye(happy: bool) -> void:
 	if angry < hearts:
 		_next_customer()
 	elif not _offer_revive():
-		_end_night()
+		_close_shop()
 
 
 ## Out of hearts: once a night you may go on. Free once a day, then it costs tips.
@@ -827,7 +959,9 @@ func _offer_revive() -> bool:
 	SoundManager.play_miss()
 	card.open([["하트가 다 떨어졌어요", 21, Style.INK], ["하트 하나를 받고 여기서부터 이어 할 수 있어요", 14, Style.SOFT],
 		[tr("받은 팁 $%d · 손님 %d명") % [tips, served], 14, Color(0.88, 0.14, 0.5)]],
-		[[tr("이어하기 (오늘 1번 공짜)") if free else tr("이어하기 $%d") % REVIVE_COST, _revive.bind(free)], ["가게 닫기", _end_night]], "heart")
+		[[tr("이어하기 (오늘 1번 공짜)") if free else tr("이어하기 $%d") % REVIVE_COST, _revive.bind(free)], ["가게 닫기", func():
+			card.close()
+			_close_shop()]], "heart")
 	return true
 
 
@@ -847,16 +981,20 @@ func _revive(free: bool) -> void:
 	_next_customer()
 
 
-## The gauge is full: nine seconds of madness before this customer goes home.
+## Closing time and the gauge was filled: the one dance of the night, with the last guest.
 func _party() -> void:
-	heat = 0.0
-	fevers += 1
+	fevers = 1
+	party_ready = false
 	phase = "fever"
 	stage.combo = 0
 	fever.start()
 	await fever.over
 	phase = "leave"
-	fx.big_text(tr("피버 +$%d") % fever.earned, 500, Color(1, 0.88, 0.42), 36)
+	heat = 0.0
+	fx.big_text(tr("파티 +$%d") % fever.earned, 500, Color(1, 0.88, 0.42), 36)
+	fx.confetti()
+	SoundManager.play_line()
+	stage.gauge(false)
 	_mood_up()
 	await _wait(0.7)
 
@@ -865,6 +1003,8 @@ func _walk_out() -> void:
 	phase = "leave"
 	clock_running = false
 	angry += 1
+	line_up.append(false)
+	stage.customers(line_up, _crowd_size())
 	streak = 0
 	combo = 0
 	chain = 0
@@ -940,7 +1080,8 @@ func _update_hud() -> void:
 		var mins := int(float(cust_index - 1) / float(c["customers"] - 1) * 360.0)
 		if order["ghost"]:
 			mins = 284
-		second = "%02d:%02d · %d/%d" % [mins / 60, mins % 60, cust_index, c["customers"]]
+		var more: int = int(c["customers"]) - cust_index
+		second = "%02d:%02d · " % [mins / 60, mins % 60] + (tr("%d명 남음") % more if more > 0 else tr("마지막!"))
 	stage.set_hud(_night_name() + "\n" + second, maxi(hearts - angry, 0), mini(angry, hearts), c["goals"])
 
 
@@ -949,6 +1090,8 @@ func _update_hud() -> void:
 func _end_night() -> void:
 	_stop()
 	state = "result"
+	shutter.sign_on = false
+	shutter.shut()   # the receipt hangs on it
 	var c := _cfg()
 	var goals: Array = c["goals"]
 	var walked := angry >= hearts
@@ -1007,7 +1150,7 @@ func _end_night() -> void:
 	var rows := sold.slice(-3)
 	frontend.backdrop()
 	card.receipt({"title": "%s · %s" % [_night_name() if is_night() else today(), tr(str(c["title"]))], "rows": rows, "more": sold.size() - rows.size(),
-		"stats": [["한 줄 삑", tr("%d / %d명") % [lines, served + angry]], ["가장 긴 줄", tr("%d개") % best_chain], ["삑 피버", tr("%d번") % fevers]],
+		"stats": [["한 줄 삑", tr("%d / %d명") % [lines, served + angry]], ["가장 긴 줄", tr("%d개") % best_chain], ["마감 파티", tr("신나게 했어요!") if fevers > 0 else tr("다음엔 꼭!")]],
 		"score_name": "받은 손님" if night == ENDLESS_NIGHT else "받은 팁", "score": tr("%d명") % served if night == ENDLESS_NIGHT else "$%d" % tips,
 		"stars": stars, "best": best, "note": "" if note == "" else tr("사장님: ") + "\"%s\"" % note, "code": tips * 31 + night}, buttons)
 
@@ -1034,7 +1177,7 @@ func daily_best() -> int:
 func _share() -> void:
 	var bars := "🟩".repeat(clampi(lines, 0, 14)) + "⬜".repeat(clampi(served + angry - lines, 0, 14))
 	var head := tr("미드나잇 마트") + " · " + (_night_name() if is_night() else tr(str(_cfg()["title"])) + " " + today())
-	var text := head + "\n" + bars + "\n" + tr("팁 $%d · 가장 긴 줄 %d · 피버 %d") % [tips, best_chain, fevers] + "\n" + SITE
+	var text := head + "\n" + bars + "\n" + tr("팁 $%d · 가장 긴 줄 %d") % [tips, best_chain] + "\n" + SITE
 	if not OS.has_feature("web"):
 		DisplayServer.clipboard_set(text)
 		return

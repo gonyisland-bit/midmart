@@ -26,7 +26,10 @@ var _left: Label
 var _tips: Label
 var _hearts: Label
 var _goal: Node2D
+var _people: Node2D
 var _goals: Array = []
+var _line: Array = []           # tonight's customers so far: true = happy
+var _of: int = 0                # how many come in all; 0 = nobody knows
 var _tips_shown: float = 0.0
 var _gauge: Node2D
 var _gauge_icon: Sprite2D
@@ -144,6 +147,9 @@ func _build_hud() -> void:
 	_goal = Node2D.new()   # tips towards one, two, three stars
 	_goal.draw.connect(_draw_goal)
 	hud.add_child(_goal)
+	_people = Node2D.new()
+	_people.draw.connect(_draw_line)
+	hud.add_child(_people)
 	var b := Button.new()
 	b.theme = Style.theme()
 	b.text = "II"
@@ -153,6 +159,29 @@ func _build_hud() -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func(): pause_pressed.emit())
 	hud.add_child(b)
+
+
+## One dot for every customer of the night: green went home happy, red walked out, gold is here now.
+func _draw_line() -> void:
+	var w := minf(8.0, 92.0 / maxf(_of, 1))
+	for i in _of:
+		var c := Color(0.36, 0.32, 0.56)
+		if i < _line.size():
+			c = Color(0.42, 0.92, 0.66) if _line[i] else Color(1, 0.38, 0.45)
+		elif i == _line.size():
+			c = Style.GOLD
+		_people.draw_circle(Vector2(14 + i * w, 39), 2.8 if i != _line.size() else 3.6, c, true, -1.0, true)
+
+
+func customers(done: Array, of: int) -> void:
+	_line = done
+	_of = of
+	_people.queue_redraw()
+
+
+## After the party the gauge has done its job.
+func gauge(on: bool) -> void:
+	_gauge.visible = on
 
 
 func _draw_goal() -> void:
@@ -392,6 +421,7 @@ func _process(delta: float) -> void:
 		_tips.text = "$%d" % int(round(_tips_shown))
 		_goal.queue_redraw()
 	_heat_shown = lerpf(_heat_shown, heat, 1.0 - exp(-10.0 * delta))
+	_gauge_icon.modulate = Color.WHITE if heat >= 1.0 else Color(0.75, 0.75, 0.85)
 	_combo.text = "x%d" % combo if combo >= 4 else ""
 	var bump := 1.0 + (0.12 * (1.0 - fmod(world.beat, 1.0)) if combo >= 4 or heat >= 1.0 else 0.0)
 	_gauge_icon.scale = Vector2.ONE * 0.21 * bump
