@@ -268,6 +268,7 @@ func _do_chase(dt: float) -> void:
 		next_throw = 0.85
 		for i in (2 if clock < 4 else 3):
 			var d := _new_item(KINDS.pick_random()); d.state = "fly"; d.n.scale = Vector3.ONE * 1.15; d.n.position = thief.position + Vector3((i - 1) * 0.16, 1.05 + 0.1 * i, 0.45); d.vel = Vector3((i - 0.8) * 0.17 - x * 0.2, 0.85 + 0.16 * i, 1.25 + gap * 0.16)
+	if clock > 25.0 and gap > 1.2: round_no += 1; thief.rotation = Vector3.ZERO; _counter(); hud.say("놓쳤다...", Color(1, 0.45, 0.45), 2.5); Sound.play_miss(); return
 	if gap <= 1.2: mode = "final"; clock = 0; _clear(); hud.say("등에 바코드가 있다!", Color(1, 0.86, 0.36), 3.0); Sound.play_chime()
 func _do_final(dt: float) -> void:
 	Engine.time_scale = lerpf(Engine.time_scale, 0.35, minf(1, dt * 8)); _hall(dt, 4.3); _run_pose(age * 12, 1.0); thief.position = thief.position.lerp(Vector3(0, 0, -1.32), minf(1, dt * 5)); thief.rotation.y = lerp_angle(thief.rotation.y, PI, dt * 6); cam.position = cam.position.lerp(Vector3(0, 1.30, 0), dt * 4); cam.rotation = cam.rotation.lerp(Vector3(-0.22, 0, 0), dt * 5); cam.fov = lerpf(cam.fov, 60, dt * 4)
