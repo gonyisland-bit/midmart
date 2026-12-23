@@ -45,7 +45,7 @@ const PLACE := [Vector3(0, 0, -3.75), Vector3(-0.62, 0, -4.45), Vector3(0.62, 0,
 var set_list := []; var turn := 0; var song := ""; var beat := 0.0; var state := "off"; var clock := 0.0
 var beads := []; var got := 0; var total := 0; var round_got := 0; var round_all := 0; var crew := []; var energy := 0.6; var learned := []
 var seqs := {}; var player: AudioStreamPlayer; var ball: Node3D; var floor_m: ShaderMaterial; var floor_n: MeshInstance3D; var beams := []; var photo: ImageTexture; var pulse := 0.0; var guide := Vector2.ZERO; var only := ""
-var streams := {}; var boxes := []
+var lag := clampf(AudioServer.get_output_latency(), 0.0, 0.25); var streams := {}; var boxes := []
 
 func _ready() -> void:
 	for k in MOVES: seqs[k] = _build(MOVES[k])
@@ -141,12 +141,14 @@ func _join() -> void:   # a good run pulls more people onto the floor; the thief
 func step(dt: float) -> void:
 	clock += dt; pulse = maxf(0.0, pulse - dt * 5.0); var s: Dictionary = SONGS[song]
 	if state == "play":
-		beat += dt * s.bpm / 60.0; guide = spot(song, beat)
+		beat += dt * s.bpm / 60.0; var heard: float = (player.get_playback_position() - lag) * s.bpm / 60.0   # follow what the ear hears, not the frame clock
+		if player.playing and heard > 0.5 and heard - beat > -3.0: beat += (heard - beat) * minf(1.0, dt * (12.0 if absf(heard - beat) > 0.3 else 3.0))
+		guide = spot(song, beat)
 		if main.down: touch(main.aim, main.aim)
 		for d in beads: if d.s == "" and d.has("early") and beat > d.b + 0.17: _good(d)
 		for d in beads: if d.s == "" and beat > d.b + 0.34: d.s = "miss"; total += 1; round_all += 1; main.combo = 0; energy = maxf(0.35, energy - 0.07)
 		if beat >= ROUND + 0.5:
-			if round_got >= round_all * 0.6 and not song in learned: learned.append(song)
+			if round_got >= round_all * 0.75 and not song in learned: learned.append(song)
 			turn += 1
 			if turn < set_list.size(): Sound.play_whoosh(); main.hud.flash = 0.5; main.hud.flash_col = Color.WHITE; _cue(); s = SONGS[song]
 			else: _finale()

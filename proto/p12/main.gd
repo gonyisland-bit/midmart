@@ -14,7 +14,7 @@ var mode := "counter"; var clock := 0.0;
 var cam: Camera3D; var hud; var env: Environment
 var store: Node3D; var hall: Node3D; var chunks: Array[Node3D] = []; var baked: Array[ShaderMaterial] = []; var street_m: ShaderMaterial
 var guest: Node3D; var thief: Node3D; var gj := {}; var tj := {}; var scanner: Node3D; var bag: Node3D
-var key: DirectionalLight3D; var back: DirectionalLight3D; var spot: SpotLight3D
+var key: DirectionalLight3D; var back: DirectionalLight3D
 var props := {}; var items := []      # {n, vel, spin, r, state, t, from}
 var cash := 0.0; var shown := 0.0; var combo := 0; var quiet := 0.0
 var down := false; var trail := PackedVector2Array(); var tip := Vector2(195, 700); var aim := Vector2(195, 640)
@@ -25,7 +25,7 @@ var cast := {}; var who := "boy"; var ev := ""; var plan := []; var night := 0; 
 var guest_line := 0; var dealt := false; var todo := []; var next_item := 0.0; var sneaks := 0; var shake := 0.0; var base_y := 0.0
 var basket: Node3D; var truck: Node3D; var ramp: Node3D; var horn: AudioStreamWAV; var best := 0; var spawn := 0.0; var boxes := 0; var lane := 0.0
 var halt := false; var disco := 0.0; var tip_left := 0.0; var snap_t := 0.0; var line_best := 0; var stops := 5; var stop_at := 0; var decks := {}; var dance; var book; var machine: Node3D; var knob: Node3D; var prize := {}; var pulls := 0; var twist := 0.0; var boombox: Node3D; var won := []
-var cheer := 0.0; var brow_y := 0.0; var codes: Array[StandardMaterial3D] = []
+var cheer := 0.0; var brow_y := 0.0; var codes: Array[ShaderMaterial] = []
 var mus := {}; var blob_mat: ShaderMaterial; var step_t := 0.0; var bench := 0.0; var low := false
 
 func _ready() -> void:
@@ -45,14 +45,33 @@ func _ready() -> void:
 	if only in dance.SONGS: dance.only = only; only = "dance"
 	start = mode; _warm()
 
-func _warm() -> void:
-	mode = "warm"; hud.cover = 1.0; hall.show(); power_to = DARK; truck.show(); ramp.show(); basket.show(); machine.show(); boombox.show(); dance.show(); for c in cast.values(): c.n.show()
-	cam.position = Vector3(0, 1.6, 0.27); cam.rotation = Vector3(-0.35, 0, 0); thief.position = Vector3(0.3, 0, -2.6)
-	for i in KINDS.size(): var d := _new_item(KINDS[i]); d.state = "show"; d.n.position = Vector3(-0.3 + 0.06 * i, 1.1, -1.0)
+var steps: Array[Callable] = []; var step_n := 0; var draw_steps := 0
+func _warm() -> void:   # one thing per frame, with a bar: the first picture of each kind makes the phone prepare its drawing program
+	mode = "warm"; hud.cover = 1.0; cam.position = Vector3(0, 1.6, 0.27); cam.rotation = Vector3(-0.35, 0, 0); thief.position = Vector3(0.3, 0, -2.6); thief.hide(); store.hide(); hall.hide(); guest.hide(); bag.hide(); scanner.hide()
+	for part in store.get_children(): part.hide(); steps.append(part.show)
+	steps[0] = func() -> void: store.show(); store.get_child(0).show()
+	for n in [guest, scanner, bag, machine, truck, dance, hall, thief]: steps.append(n.show)
+	steps.append(func() -> void: _spark(Vector3(0, 1.2, -1.0)))
+	steps.append(func() -> void: for i in KINDS.size(): var d := _new_item(KINDS[i]); d.state = "show"; d.n.position = Vector3(-0.3 + 0.06 * i, 1.1, -1.0))
+	draw_steps = steps.size()
+	var snd: Array = [mus.music_base.stream, mus.music_drive.stream, mus.rain.stream, horn] + dance.streams.values() + Sound.voices.values()
+	for p in Sound.get_property_list(): if String(p.name).begins_with("sfx_") and Sound.get(p.name) is AudioStream: snd.append(Sound.get(p.name))
+	for a in snd: if a is AudioStream and a.can_be_sampled(): steps.append(func() -> void: if not AudioServer.is_stream_registered_as_sample(a): AudioServer.register_stream_as_sample(a))   # unpacked now, so it sounds the moment it is asked for
 func _do_warm(_dt: float) -> void:
-	if frame == 2: _spark(Vector3(0, 1.2, -1.0))
-	if frame < 10: return
-	hud.cover = 0.99; dance.hide(); power = Vector3.ONE; torch = 0.0
+	if frame < 3: return
+	if step_n < steps.size():
+		var t0 := Time.get_ticks_msec(); var drawn := step_n < draw_steps; steps[step_n].call(); step_n += 1
+		while not drawn and step_n < steps.size() and Time.get_ticks_msec() - t0 < 30: steps[step_n].call(); step_n += 1   # sounds need no picture: several at once
+		return
+	for part in store.get_children(): part.show()
+	dance.hide(); power = Vector3.ONE; torch = 0.0
+	if bot or shot_dir != "": hud.cover = 0.99; _begin()
+	else: _set_counter(); mode = "title"; clock = 0; hud.cover = 0.99; _seat("boy"); bag.hide(); scanner.hide()
+func _do_title(_dt: float) -> void:
+	_guest_pose(_dt, 0.0); cheer = 0.6; gj.garmR.rotation = Vector3(-0.3, 0, 2.55 + sin(clock * 6.0) * 0.22); gj.gforeR.rotation = Vector3(-0.2, 0, 0)
+func _begin() -> void:   # to work
+	for k in mus: mus[k].play()
+	scanner.show()
 	if start == "chase": _chase()
 	else: _next()
 
@@ -89,38 +108,33 @@ func _world() -> void:
 	for i in 4: var c := Node3D.new(); hall.add_child(c); chunks.append(c); _room(c, "_mid", Vector2(-7.6, -3.0))
 	var e := Node3D.new(); hall.add_child(e); _room(e, "_end", Vector2(-9.2, -7.6)); e.position.z = -9.2 + 7.6; _street(e, -10.4)
 	env = Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color(0.01, 0.01, 0.025)
-	var sky := Sky.new(); var pm := PanoramaSkyMaterial.new(); pm.panorama = load("res://art/pano.res"); sky.sky_material = pm; sky.radiance_size = Sky.RADIANCE_SIZE_128; sky.process_mode = Sky.PROCESS_MODE_QUALITY
-	env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.ambient_light_energy = 1.25
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.adjustment_enabled = true; env.adjustment_contrast = 1.14; env.adjustment_saturation = 1.10; env.tonemap_exposure = 1.22; env.tonemap_white = 3.4
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.adjustment_enabled = true; env.adjustment_contrast = 1.05; env.adjustment_saturation = 1.10; env.tonemap_exposure = 1.22; env.tonemap_white = 3.4
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_strength = 0.9; env.glow_bloom = 0.04; env.glow_hdr_threshold = 0.92; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	cam = Camera3D.new(); cam.fov = 64; cam.near = 0.05; cam.far = 40; add_child(cam)
-	key = DirectionalLight3D.new(); key.rotation_degrees = Vector3(-46, 28, 0); key.light_color = Color(1, 0.86, 0.70); key.light_energy = 0.95; add_child(key)
-	back = DirectionalLight3D.new(); back.rotation_degrees = Vector3(-24, 212, 0); back.light_color = Color(0.45, 0.72, 1.0); back.light_energy = 0.9; add_child(back)
-	spot = SpotLight3D.new(); spot.spot_range = 9; spot.spot_angle = 11; spot.spot_attenuation = 0.6; spot.light_color = Color(1, 0.86, 0.74); spot.light_energy = 0; cam.add_child(spot)
+	key = DirectionalLight3D.new(); key.rotation_degrees = Vector3(-46, 28, 0); key.light_color = Color(1, 0.86, 0.70); key.light_energy = 0.95   # not in the scene: the toy shader does the lighting, these only hold the numbers
+	back = DirectionalLight3D.new(); back.rotation_degrees = Vector3(-24, 212, 0); back.light_color = Color(0.45, 0.72, 1.0); back.light_energy = 0.9
 	blob_mat = ShaderMaterial.new(); blob_mat.shader = Shader.new(); blob_mat.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; void fragment(){ ALBEDO=vec3(0.0,0.0,0.015); ALPHA=pow(clamp(1.0-length(UV-0.5)*2.0,0.0,1.0),1.4)*0.72; }"
 
-func _dress(root: Node, wool := true) -> void:   # real materials for the imported models
-	var knit: Texture2D = load("res://art/knit.png")
+const LOOKS := {"fab": [0.88, 0.0, 0.30], "skinm": [0.52, 0.0, 0.30], "hairm": [0.42, 0.0, 0.26], "gloss": [0.14, 0.0, 0.0], "mirror": [0.10, 0.95, 0.0], "chrome": [0.22, 0.95, 0.0]}   # rough, metal, rim
+var toys := {}
+func _dress(root: Node, _wool := true) -> void:   # every imported model gets the same toy shader, only its numbers differ
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in n.mesh.get_surface_count():
-			var m := n.mesh.surface_get_material(i) as StandardMaterial3D
-			if not m or m.has_meta("ok"): continue
-			m.set_meta("ok", true); var k := m.resource_name
-			if k in ["fab", "skinm", "hairm", "gloss"]:   # people: colour and soft shade come from the vertices
-				m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.albedo_color = Color.WHITE; m.metallic = 0.0; m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP if k != "gloss" else BaseMaterial3D.DIFFUSE_BURLEY; m.roughness = {"fab": 0.88, "skinm": 0.52, "hairm": 0.46, "gloss": 0.16}[k]; m.rim_enabled = k != "gloss"; m.rim = {"fab": 0.26, "skinm": 0.30, "hairm": 0.25, "gloss": 0.0}[k]; m.rim_tint = {"fab": 0.7, "skinm": 0.35, "hairm": 0.5, "gloss": 0.0}[k]
-				if k == "fab": m.normal_enabled = true; m.normal_texture = knit; m.normal_scale = 0.7; m.metallic_specular = 0.25; m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * 26.0
-				continue
-			if k in ["glassy", "visor_"]: m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color.a = 0.22 if k == "glassy" else 0.72; m.rim_enabled = true; m.rim = 1.0
-			if k in ["mirror", "chrome"]: m.metallic = 0.95; m.roughness = 0.12 if k == "mirror" else 0.25
-			if k == "ghost": m.emission_enabled = true; m.emission = Color(0.55, 0.70, 1.0); m.emission_energy_multiplier = 0.42
-			if k in ["pack", "drink", "barcode"]: m.albedo_color = Color.WHITE; m.albedo_texture = load("res://art/%s" % ("barcode.png" if k == "barcode" else k + ".webp"))
-			if k == "barcode": m.emission_enabled = true; m.emission = Color(0.22, 0.22, 0.22); codes.append(m)
-			if k.begins_with("lamp"): m.emission_enabled = true; m.emission = m.albedo_color; m.emission_energy_multiplier = 1.6
-			if (k.begins_with("hood") or k in ["cream", "stripe", "black", "tweed", "whitehair", "sack", "rope", "pants"]) and wool:
-				m.normal_enabled = true; m.normal_texture = knit; m.normal_scale = 1.1 if k != "pants" else 0.5; m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * (24.0 if k != "sack" else 17.0); m.rim_enabled = true; m.rim = 0.55; m.rim_tint = 0.7
-			if k.begins_with("skin") or k == "blush": m.rim_enabled = true; m.rim = 0.35; m.rim_tint = 0.4; m.roughness = 0.48
+			var o := n.mesh.surface_get_material(i) as StandardMaterial3D
+			if not o: continue
+			if not toys.has(o):
+				var k := o.resource_name; var clear := k in ["glassy", "visor_"]; var m := _sm("res://toy_clear.gdshader" if clear else "res://toy.gdshader"); m.resource_name = k; toys[o] = m
+				var person := k in ["fab", "skinm", "hairm", "gloss"]; var lk: Array = LOOKS.get(k, [o.roughness, o.metallic, 0.1]); var c := o.albedo_color.srgb_to_linear()
+				if k in ["pack", "drink", "barcode"]: c = Color.WHITE; m.set_shader_parameter("tex", load("res://art/%s" % ("barcode.png" if k == "barcode" else k + ".webp")))
+				m.set_shader_parameter("base", Vector3.ONE if person else Vector3(c.r, c.g, c.b)); m.set_shader_parameter("vc", 1.0 if person else 0.0); m.set_shader_parameter("rough", lk[0]); m.set_shader_parameter("metal", lk[1]); m.set_shader_parameter("rim", lk[2]); m.set_shader_parameter("pano", load("res://art/pano.res"))
+				if k in ["fab", "sack"]: m.set_shader_parameter("knit", load("res://art/knit.png")); m.set_shader_parameter("wool", 0.5); m.set_shader_parameter("wool_n", 26.0 if k == "fab" else 17.0)
+				if clear: m.set_shader_parameter("alpha", 0.16 if k == "glassy" else 0.72)
+				if k == "ghost": m.set_shader_parameter("emis", Vector3(0.16, 0.22, 0.36))
+				if k.begins_with("lamp"): m.set_shader_parameter("emis", Vector3(c.r, c.g, c.b) * 1.6)
+				if k == "barcode": codes.append(m)
+			n.mesh.surface_set_material(i, toys[o])
 func _joints(root: Node) -> Dictionary:
 	var d := {}
 	for n in root.find_children("*", "Node3D", true, false): d[String(n.name)] = n
@@ -157,7 +171,7 @@ func _sound() -> void:
 	horn = Sound._make_sequence([{"dur": 0.16, "freq": 370.0, "wave": "square", "vol": 0.3}, {"dur": 0.07, "freq": 0.0, "wave": "square", "vol": 0.0}, {"dur": 0.42, "freq": 370.0, "wave": "square", "vol": 0.3}])
 	for k in ["music_base", "music_drive", "rain"]:
 		var s: AudioStreamWAV = load("res://snd/%s.wav" % k); s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_end = int(s.get_length() * s.mix_rate)
-		var a := AudioStreamPlayer.new(); a.stream = s; a.volume_db = {"music_base": -13.0, "music_drive": -60.0, "rain": -20.0}[k]; add_child(a); a.play(); mus[k] = a
+		var a := AudioStreamPlayer.new(); a.stream = s; a.volume_db = {"music_base": -13.0, "music_drive": -60.0, "rain": -20.0}[k]; add_child(a); mus[k] = a
 
 func _new_item(kind: String) -> Dictionary:
 	var n: Node3D = props[kind].duplicate(); add_child(n); var d := {"n": n, "vel": Vector3.ZERO, "state": "wait", "t": 0.0, "from": Vector3.ZERO, "kind": kind, "lean": randf_range(-0.22, 0.22), "delay": 0.0, "home": Vector3.ZERO}
@@ -169,7 +183,7 @@ func _deal(count := 10, kinds := KINDS, pool := range(10), from = null) -> void:
 	var ks := kinds.duplicate(); ks.shuffle(); var used := items.filter(func(d): return d.state in ["wait", "drop"]).map(func(d): return d.spot); var k := 0
 	for i in pool:
 		if k >= count or i in used: continue
-		var d := _new_item(ks[k % ks.size()]); d["spot"] = i; d.home = Vector3(SPOTS[i].x * 0.86 + randf_range(-0.012, 0.012), 1.004, -SPOTS[i].y + 0.02); d.state = "drop"; d.t = -0.07 * k; d.from = from if from != null else Vector3(d.home.x * 0.7, 0.80, -1.24); d.n.position = d.from; d.n.visible = false; d.n.scale = Vector3.ONE * 0.92
+		var d := _new_item(ks[k % ks.size()]); d["spot"] = i; d.home = Vector3(SPOTS[i].x * 0.86 + randf_range(-0.012, 0.012), 1.004, -SPOTS[i].y + 0.02); d.home = _fit(d.home); d.state = "drop"; d.t = -0.07 * k; d.from = from if from != null else Vector3(d.home.x * 0.7, 0.80, -1.24); d.n.position = d.from; d.n.visible = false; d.n.scale = Vector3.ONE * 0.92
 		d["blob"] = _blob(self, 0.17, d.home + Vector3(0, 0.002 + 0.0002 * i, 0.012)); d.blob.visible = false; k += 1
 
 func _draw_from(deck: String, all: Array, avoid := "") -> String:   # a shuffled deck: everybody comes once before anybody comes again
@@ -181,15 +195,17 @@ func _draw_from(deck: String, all: Array, avoid := "") -> String:   # a shuffled
 func _next() -> void:   # a night: guest, guest, event, guest, event, closing time
 	if only != "" and night == 0:
 		var o := only; only = ""
-		if o == "close": night = 1; stop_at = 5; _close(); return
-		plan = [{"who": o if cast.has(o) else "boy", "ev": "" if cast.has(o) else o}]; stop_at = 5; _step(plan.pop_front()); return
+		if o == "close": night = 1; stops = 1; stop_at = 1; _close(); return
+		plan = [{"who": o if cast.has(o) else "boy", "ev": "" if cast.has(o) else o}]; stops = 1; stop_at = 1; _step(plan.pop_front()); return
 	if plan.is_empty():
 		if night > 0 and mode != "close": _close(); return
-		night += 1; night_cash = cash; line_best = 0; won = []; stop_at = 0; var g := []; var e := []
-		if night == 1: decks["guest"] = ["boy", "grandpa", "yuna", "sunja", "kid", "kim", "mina"]; decks["ev"] = ["dance", ["dark", "truck", "thief"].pick_random()]   # an easy start, then the best trick
-		for i in 3: g.append(_draw_from("guest", cast.keys(), who if i == 0 else g[-1]))
-		for i in 2: e.append(_draw_from("ev", ["dance", "truck", "thief", "dark"], last_ev)); last_ev = e[-1]
-		plan = [{"who": g[0], "ev": ""}, {"who": g[1], "ev": ""}, {"who": g[1], "ev": e[0]}, {"who": g[2], "ev": ""}, {"who": g[0], "ev": e[1]}]
+		night += 1; night_cash = cash; line_best = 0; won = []; stop_at = 0; plan = []
+		if night == 1: decks["guest"] = ["boy", "grandpa", "yuna", "kid", "sunja", "kim", "mina"]; decks["ev"] = ["truck", "thief", "dark"]
+		var last := who
+		for i in 5: last = _draw_from("guest", cast.keys(), last); plan.append({"who": last, "ev": ""})
+		last_ev = _draw_from("ev", ["truck", "thief", "dark"], last_ev); plan.insert(3, {"who": plan[2].who, "ev": last_ev})
+		if night >= 3 and night % 2 == 1: plan.append({"who": plan[-1].who, "ev": "dance"})   # the last guest starts the party
+		stops = plan.size()
 	stop_at += 1; _step(plan.pop_front())
 func _step(p: Dictionary) -> void:
 	ev = p.ev
@@ -248,11 +264,14 @@ func _open() -> void:   # the guest has arrived
 		_: _deal(8 if who == "yuna" else 10)
 func _tidy() -> void:   # nurse Mina: two straight rows
 	for i in items.size():
-		var d: Dictionary = items[i]; d.lean = 0.0; d.home = Vector3(-0.30 + 0.135 * (i % 5), 1.004, -0.90 if i < 5 else -0.66); d.blob.position = d.home + Vector3(0, 0.002, 0.012)
+		var d: Dictionary = items[i]; d.lean = 0.0; d.home = _fit(Vector3(-0.25 + 0.115 * (i % 5), 1.004, -0.92 if i < 5 else -0.64)); d.blob.position = d.home + Vector3(0, 0.002, 0.012)
+func _fit(h: Vector3) -> Vector3:
+	var vs := get_viewport().get_visible_rect().size; var x := cam.unproject_position(h + Vector3(0, 0.05, 0)).x; var px := 2.0 * absf(cam.to_local(h).z) * tan(deg_to_rad(cam.fov) * 0.5) / vs.y
+	h.x += (clampf(x, 46.0, vs.x - 46.0) - x) * px; return h
 func _haunt(count: int) -> void:   # ghosts hide among the goods and wander; a line that touches one breaks
 	var free := range(10); for d in items: free.erase(d.spot)
 	free.shuffle()
-	for i in mini(count, free.size()): var d := _new_item("ghost"); d.state = "boo"; d["spot"] = free[i]; d.home = Vector3(SPOTS[free[i]].x * 0.86, 1.02, -SPOTS[free[i]].y + 0.02); d.n.position = d.home; d["go"] = 1.2 + i * 0.9; d["ph"] = i * 2.0
+	for i in mini(count, free.size()): var d := _new_item("ghost"); d.state = "boo"; d["spot"] = free[i]; d.home = Vector3(SPOTS[free[i]].x * 0.86, 1.02, -SPOTS[free[i]].y + 0.02); d.home = _fit(d.home); d.n.position = d.home; d["go"] = 1.2 + i * 0.9; d["ph"] = i * 2.0
 func _boo(d: Dictionary) -> void:
 	d.state = "scare"; d.t = 0; d.from = d.n.position; if combo > 1: hud.say("으악! x%d에서 끊겼다" % combo, Color(0.75, 0.88, 1.0), 1.3)
 	combo = 0; Sound.play_ghost(); hud.flash = 0.5; hud.flash_col = Color(0.5, 0.65, 1.0); torch = -1.5; Sound.haptic(60)
@@ -343,6 +362,9 @@ func _arrest() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if bot or e.device == InputEvent.DEVICE_ID_EMULATION: return   # a touch also arrives as a mouse click: count it once
 	if (e is InputEventScreenTouch or e is InputEventMouseButton and e.button_index == 1) and e.pressed and hud.press(e.position): return
+	if mode in ["title", "warm"]:
+		if mode == "title" and clock > 0.3 and (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed: Sound.play_chime(); _begin()   # on release: that is the moment a browser unlocks sound
+		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if e is InputEventMouseButton and e.button_index != 1: return
 		down = e.pressed; trail = PackedVector2Array([e.position]) if down else PackedVector2Array()
@@ -396,13 +418,14 @@ func _process(dt: float) -> void:
 	var pol := siren * Vector3(0.9, 0.05, 0.10).lerp(Vector3(0.08, 0.16, 1.1), swing); var vs := get_viewport().get_visible_rect().size; var tv := Vector3(aim.x / vs.x, aim.y / vs.y, torch * 2.2)
 	for m in baked: m.set_shader_parameter("power", power); m.set_shader_parameter("siren", pol); m.set_shader_parameter("torch", tv)
 	street_m.set_shader_parameter("siren", pol)
-	key.light_energy = 0.95 * power.x; back.light_energy = 0.03 + 0.87 * power.x + siren * 1.2; back.light_color = Color(0.45, 0.72, 1.0) if siren < 0.1 else Color(1, 0.15, 0.2).lerp(Color(0.2, 0.35, 1), swing); env.ambient_light_energy = 0.03 + 1.22 * power.x
+	key.light_energy = 0.95 * power.x; back.light_energy = 0.03 + 0.87 * power.x + siren * 1.2; back.light_color = Color(0.45, 0.72, 1.0) if siren < 0.1 else Color(1, 0.15, 0.2).lerp(Color(0.2, 0.35, 1), swing); var amb := 0.03 + 1.22 * power.x
 	var night := power_to.x < 0.1 and disco <= 0.0   # lights out: no sky light at all (scaling the sky instead makes the engine rebuild its reflections)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if night else Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if night else Environment.REFLECTION_SOURCE_SKY; env.ambient_light_color = Color(0.5, 0.6, 1.0)
-	if night: env.ambient_light_energy = 0.10
-	if disco > 0.0: key.light_energy = disco; back.light_energy = disco * 1.7; env.ambient_light_energy = 0.42
-	for m in codes: m.emission_energy_multiplier = power.x
-	spot.light_energy = torch * 2.6; var ray := cam.project_ray_normal(aim); spot.look_at(cam.global_position + ray * 2.0, Vector3.UP)
+	if night: amb = 0.20
+	if disco > 0.0: key.light_energy = disco; back.light_energy = disco * 1.7; amb = 0.62
+	for m in codes: m.set_shader_parameter("emis", Vector3.ONE * 0.04 * power.x)
+	var ac := Color(0.5, 0.6, 1.0) if night else Color.WHITE; var kc := key.light_color * key.light_energy; var bc := back.light_color * back.light_energy; var rs := RenderingServer
+	rs.global_shader_parameter_set("key_col", Vector3(kc.r, kc.g, kc.b)); rs.global_shader_parameter_set("back_col", Vector3(bc.r, bc.g, bc.b)); rs.global_shader_parameter_set("amb", Vector4(ac.r * amb, ac.g * amb, ac.b * amb, 0.0 if night else 1.0))
+	rs.global_shader_parameter_set("torch_e", torch * 2.0); rs.global_shader_parameter_set("torch_dir", cam.project_ray_normal(aim))
 	_scan_pose(dt); _items(dt); call("_do_" + mode, dt)
 	var d := -60.0 if mode not in ["chase", "final", "alarm", "truck"] else -11.0; mus.music_base.volume_db = -60.0 if mode == "dance" else mus.music_base.volume_db; mus.music_drive.volume_db = move_toward(mus.music_drive.volume_db, d, dt * 90)
 	if OS.get_cmdline_user_args().has("--bench"):
@@ -434,7 +457,7 @@ func _items(dt: float) -> void:
 				d.go -= dt; n.position = n.position.lerp(d.home + Vector3(0, 0.012 * sin(age * 3.0 + d.ph), 0), minf(1, dt * 3.0)); n.rotation = Vector3(-0.30, sin(age * 1.6 + d.ph) * 0.3, sin(age * 2.2 + d.ph) * 0.10); n.scale = Vector3.ONE * 1.1
 				if d.go < 0:
 					d.go = 2.4; var free := range(10); for q in items: if q.has("spot") and q.state in ["wait", "drop", "boo", "slide"]: free.erase(q.spot)
-					if not free.is_empty(): d.spot = free.pick_random(); d.home = Vector3(SPOTS[d.spot].x * 0.86, 1.02, -SPOTS[d.spot].y + 0.02)
+					if not free.is_empty(): d.spot = free.pick_random(); d.home = Vector3(SPOTS[d.spot].x * 0.86, 1.02, -SPOTS[d.spot].y + 0.02); d.home = _fit(d.home)
 			"scare":
 				var k := minf(1.0, d.t / 0.5); n.position = d.from.lerp(cam.to_global(Vector3(0, -0.06, -0.62)), k * k); n.rotation = Vector3(-0.35, sin(d.t * 30.0) * 0.12, 0); n.scale = Vector3.ONE * (1.1 + 0.9 * k)
 				if d.t > 0.75: d.state = "gone"
@@ -448,6 +471,7 @@ func _items(dt: float) -> void:
 			"roll":
 				d.u += dt * lerpf(0.42, 0.68, clampf((clock - 1.8) / TRUCK_TIME, 0, 1)); n.position = Vector3(d.x, lerpf(0.985, 0.635, d.u), lerpf(-8.72, -4.80, d.u)); n.rotation.x = 0.085; n.position.y += absf(sin(d.u * 60.0)) * 0.004; n.scale = Vector3.ONE * (1.0 + 0.12 * exp(-maxf(0.0, d.u - GATE) * 18.0) * float(d.u > GATE))
 				if d.u >= 1.0: d.state = "burst"; d.vel = Vector3(0, 0.2, 1.4); _miss_box()
+			"fly":
 				d.vel.y -= 1.9 * dt; n.position += d.vel * dt; n.rotation = Vector3(-0.15, 0, d.lean + sin(d.t * 3.0) * 0.12)
 				if n.position.z > cam.position.z - 0.35 or n.position.y < 0.02: d.state = "gone"; gap += 0.20; combo = 0; Sound.play_thud()
 			"burst":

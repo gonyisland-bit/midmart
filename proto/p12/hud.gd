@@ -52,7 +52,7 @@ func _draw() -> void:
 	var cap_y := 104.0
 	if main.mode in ["counter", "bye", "close"]: _book_button()
 	if main.stop_at > 0 and main.night > 0:   # how far the night is
-		var x := s.x - 24.0; for i in 5: draw_circle(Vector2(x - (4 - i) * 11.0, 53), 3.4, Color(1, 0.86, 0.36) if i < main.stop_at else Color(1, 1, 1, 0.28))
+		var x := s.x - 24.0; for i in main.stops: draw_circle(Vector2(x - (main.stops - 1 - i) * 11.0, 53), 3.4, Color(1, 0.86, 0.36) if i < main.stop_at else Color(1, 1, 1, 0.28))
 		_side("%d일째" % main.night, s.x - 20, 40, 14, Color.WHITE, true)
 	if main.tip_left > 0 and main.mode == "counter": var bp: Vector2 = main.cam.unproject_position(main.BAG + Vector3(-0.03, 0.02, 0.08)); _pill("팁 $%d" % int(main.tip_left), Vector2(minf(bp.x, s.x - 56), bp.y + 26), 17, Color(1, 0.86, 0.36) if main.tip_left > 35 else Color(1, 0.5, 0.45))
 	if main.mode == "close": _receipt(s)
@@ -79,7 +79,8 @@ func _draw() -> void:
 		var a := minf(1.0, note_t * 3.0) * minf(1.0, (2.6 - note_t) * 6.0); var w := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 40.0; draw_style_box(_bar(Color(1, 0.86, 0.36, a), 19), Rect2(s.x / 2 - w / 2, s.y * 0.60, w, 38)); draw_string(font, Vector2(s.x / 2 - w / 2 + 20, s.y * 0.60 + 25), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.17, 0.14, 0.25, a))
 	if cap_t > 0: _pill(caption, Vector2(s.x / 2, cap_y), 23, cap_col, minf(1.0, cap_t * 3.0))
 	if flash > 0: draw_rect(Rect2(Vector2.ZERO, s), Color(flash_col, flash * 0.5))
-	if cover > 0: draw_rect(Rect2(Vector2.ZERO, s), Color(0.03, 0.03, 0.06, cover))
+	if cover > 0: draw_rect(Rect2(Vector2.ZERO, s), Color(0.145, 0.086, 0.302, cover))
+	if main.mode in ["warm", "title"] and not main.bot: _title(s)
 	if main.show_fps: _txt("%d fps · %d" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)], Vector2(60, 24), 12, Color(1, 1, 1, 0.7), 3)
 func _pill(t: String, at: Vector2, fs: int, col: Color, a := 1.0) -> void:   # text on a dark rounded plate: readable over any picture
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x; var h := fs + 18.0
@@ -127,4 +128,13 @@ func _receipt(s: Vector2) -> void:   # closing time: what the night brought, the
 		var nm: String = main.book.label(main.prize.id); _pill(nm, Vector2(s.x / 2, _btn(0).position.y - 44), 22, Color(1, 0.86, 0.36) if main.prize.new else Color.WHITE)
 		if main.prize.t > 1.3:
 			var can: bool = main.cash >= 600; draw_style_box(_bar(Color(INK, 0.9), 20), _btn(0)); draw_style_box(_bar(Color(1, 0.36, 0.54), 20), _btn(1)); _mid("한 번 더 $600", _btn(0), 17, Color.WHITE if can else Color(1, 1, 1, 0.4)); _mid("다음 밤", _btn(1), 19, Color.WHITE)
+var logo: Texture2D = load("res://art/logo.png")
+func _title(s: Vector2) -> void:
+	var w := minf(s.x - 40.0, 420.0); var lh := w * logo.get_height() / logo.get_width(); var top := s.y * 0.55; var a := 1.0 if main.mode == "warm" else 0.94
+	draw_style_box(_bar(Color(0.29, 0.22, 0.60, a), 0), Rect2(0, top - 14, s.x, s.y - top + 14)); draw_rect(Rect2(0, top - 26, s.x, 14), Color(0.62, 0.58, 0.92))
+	draw_texture_rect(logo, Rect2((s.x - w) / 2, top + 8 + sin(main.age * 1.6) * 3.0, w, lh), false)
+	var y := minf(top + lh + 52, s.y - 56)
+	if main.mode == "warm":
+		var bw := minf(220.0, s.x * 0.56); var k := float(main.step_n) / maxf(1.0, main.steps.size()); draw_style_box(_bar(Color(1, 1, 1, 0.18), 5), Rect2(s.x / 2 - bw / 2, y, bw, 10)); draw_style_box(_bar(Color(1, 0.86, 0.36), 5), Rect2(s.x / 2 - bw / 2, y, maxf(10, bw * k), 10)); _txt("가게 문 여는 중", Vector2(s.x / 2, y - 14), 16, Color.WHITE)
+	else: _txt("탭해서 출근하기", Vector2(s.x / 2, y + 6), 22, Color(1, 1, 1, 0.75 + 0.25 * sin(main.age * 4.0)))
 func _mid(t: String, r: Rect2, fs: int, col: Color) -> void: _side(t, r.get_center().x - font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2, r.get_center().y + fs * 0.36, fs, col)
