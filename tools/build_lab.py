@@ -24,6 +24,13 @@ html = (OUT / "index.html").read_text(encoding="utf-8")
 conf = json.loads(re.search(r"GODOT_CONFIG = (\{.*\});", html).group(1))
 conf.update(executable="/index", mainPack="/lab/look.pck", fileSizes={"/lab/look.pck": len(pck), "/index.wasm": len(wasm)})
 html = re.sub(r"GODOT_CONFIG = \{.*\};", lambda m: "GODOT_CONFIG = " + json.dumps(conf) + ";", html).replace('src="index.js"', 'src="/index.js"').replace('"index.png"', '"/index.png"').replace('href="index.', 'href="/index.')
+html = html.replace("<title>Midmart P12 Look</title>", "<title>미드나잇 마트 시안</title>").replace("</style>", """
+#status::before { content: "가게 불 켜는 중..."; color: #ffdc6b; font: 700 18px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+#status-progress { position: static; appearance: none; -webkit-appearance: none; width: 56%; max-width: 260px; height: 8px; margin: 18px 0 0; border: 0; border-radius: 4px; background: #ffffff26; overflow: hidden; }
+#status-progress::-webkit-progress-bar { background: transparent; }
+#status-progress::-webkit-progress-value { background: #ff5c8a; border-radius: 4px; }
+#status-progress::-moz-progress-bar { background: #ff5c8a; border-radius: 4px; }
+</style>""", 1)
 (LAB / "index.html").write_text(html, encoding="utf-8")
 v = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
 v["headers"] = [h for h in v["headers"] if not h["source"].startswith("/lab")] + [

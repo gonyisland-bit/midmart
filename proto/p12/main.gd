@@ -3,6 +3,8 @@ extends Node3D
 const KINDS := ["can_a", "can_b", "tea", "juice", "chips_a", "chips_b", "chips_c", "noodle", "milk", "onigiri", "choco"]
 const TUNE := [0, 4, 7, 12, 7, 12, 16, 19, 24, 19, 24, 28]
 const PERIOD := 4.6
+const TILT := -0.40; const LIMIT := 25.0
+const DARK := Vector3(0.03, 0.04, 0.10)
 var mode := "counter"; var clock := 0.0; var round_no := 0
 var cam: Camera3D; var hud; var env: Environment
 var store: Node3D; var hall: Node3D; var chunks: Array[Node3D] = []; var baked: Array[ShaderMaterial] = []; var street_m: ShaderMaterial
@@ -13,6 +15,7 @@ var cash := 0.0; var shown := 0.0; var combo := 0; var quiet := 0.0
 var down := false; var trail := PackedVector2Array(); var tip := Vector2(195, 700); var aim := Vector2(195, 640)
 var run := 0.0; var gap := 3.7; var speed := 0.0; var next_throw := 0.0; var fall := 0.0; var thief_z := -7.0; var spotted := false
 var power := Vector3.ONE; var power_to := Vector3.ONE; var siren := 0.0; var torch := 0.0; var bot := false; var show_fps := false; var shots := []; var shot_dir := ""; var age := 0.0; var frame := 0
+var start := "counter"; var waves := 0; var codes: Array[StandardMaterial3D] = []
 var mus := {}; var blob_mat: ShaderMaterial; var step_t := 0.0; var bench := 0.0; var low := false
 
 func _ready() -> void:
@@ -28,7 +31,16 @@ func _ready() -> void:
 	var cl := CanvasLayer.new(); add_child(cl); var v := ColorRect.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; var vm := ShaderMaterial.new(); vm.shader = Shader.new()
 	vm.shader.code = "shader_type canvas_item; void fragment(){ float d=length((UV-vec2(0.5,0.46))*vec2(0.85,1.0)); COLOR=vec4(0.01,0.01,0.05,smoothstep(0.34,0.74,d)*0.62);}"; v.material = vm; cl.add_child(v)
 	hud = preload("res://hud.gd").new(); hud.main = self; hud.font = load("res://font/f.ttf"); hud.set_anchors_preset(Control.PRESET_FULL_RECT); hud.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(hud)
-	if mode == "chase": _chase()
+	start = mode; _warm()
+
+func _warm() -> void:
+	mode = "warm"; hud.cover = 1.0; hall.show(); power_to = DARK; cam.position = Vector3(0, 1.6, 0.27); cam.rotation = Vector3(-0.35, 0, 0); thief.position = Vector3(0.3, 0, -2.6)
+	for i in KINDS.size(): var d := _new_item(KINDS[i]); d.state = "show"; d.n.position = Vector3(-0.3 + 0.06 * i, 1.1, -1.0)
+func _do_warm(_dt: float) -> void:
+	if frame == 2: _spark(Vector3(0, 1.2, -1.0))
+	if frame < 10: return
+	hud.cover = 0.99; power = Vector3.ONE; torch = 0.0
+	if start == "chase": _chase()
 	else: _counter()
 
 func _sm(path: String, tex: Texture2D = null) -> ShaderMaterial:
@@ -72,10 +84,10 @@ func _world() -> void:
 	cam = Camera3D.new(); cam.fov = 64; cam.near = 0.05; cam.far = 40; add_child(cam)
 	key = DirectionalLight3D.new(); key.rotation_degrees = Vector3(-46, 28, 0); key.light_color = Color(1, 0.86, 0.70); key.light_energy = 0.95; add_child(key)
 	back = DirectionalLight3D.new(); back.rotation_degrees = Vector3(-24, 212, 0); back.light_color = Color(0.45, 0.72, 1.0); back.light_energy = 0.9; add_child(back)
-	spot = SpotLight3D.new(); spot.spot_range = 9; spot.spot_angle = 15; spot.spot_attenuation = 0.6; spot.light_color = Color(1, 0.86, 0.74); spot.light_energy = 0; cam.add_child(spot)
+	spot = SpotLight3D.new(); spot.spot_range = 9; spot.spot_angle = 11; spot.spot_attenuation = 0.6; spot.light_color = Color(1, 0.86, 0.74); spot.light_energy = 0; cam.add_child(spot)
 	blob_mat = ShaderMaterial.new(); blob_mat.shader = Shader.new(); blob_mat.shader.code = "shader_type spatial; render_mode unshaded, depth_draw_never; void fragment(){ ALBEDO=vec3(0.0,0.0,0.015); ALPHA=pow(clamp(1.0-length(UV-0.5)*2.0,0.0,1.0),1.4)*0.72; }"
 
-func _dress(root: Node) -> void:   # real materials for the imported models
+func _dress(root: Node, wool := true) -> void:   # real materials for the imported models
 	var knit: Texture2D = load("res://art/knit.png")
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -84,8 +96,8 @@ func _dress(root: Node) -> void:   # real materials for the imported models
 			if not m or m.has_meta("ok"): continue
 			m.set_meta("ok", true); var k := m.resource_name
 			if k in ["pack", "drink", "barcode"]: m.albedo_color = Color.WHITE; m.albedo_texture = load("res://art/%s" % ("barcode.png" if k == "barcode" else k + ".webp"))
-			if k == "barcode": m.emission_enabled = true; m.emission = Color(0.22, 0.22, 0.22)
-			if k in ["cream", "stripe", "black", "hood", "hood2", "sack", "rope", "pants"]:
+			if k == "barcode": m.emission_enabled = true; m.emission = Color(0.22, 0.22, 0.22); codes.append(m)
+			if k in ["cream", "stripe", "black", "hood", "hood2", "sack", "rope", "pants"] and wool:
 				m.normal_enabled = true; m.normal_texture = knit; m.normal_scale = 1.1 if k != "pants" else 0.5; m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * (24.0 if k != "sack" else 17.0); m.rim_enabled = true; m.rim = 0.55; m.rim_tint = 0.7
 			if k.begins_with("skin") or k == "blush": m.rim_enabled = true; m.rim = 0.35; m.rim_tint = 0.4; m.roughness = 0.48
 func _joints(root: Node) -> Dictionary:
@@ -97,10 +109,10 @@ func _blob(par: Node3D, w: float, at := Vector3(0, 0.004, 0)) -> MeshInstance3D:
 func _people() -> void:
 	guest = load("res://art/guest.glb").instantiate(); add_child(guest); _dress(guest); gj = _joints(guest); guest.position = Vector3(-0.07, -0.13, -1.86)
 	thief = load("res://art/thief.glb").instantiate(); add_child(thief); _dress(thief); tj = _joints(thief); _blob(thief, 0.95)
-	var p: Node = load("res://art/props.glb").instantiate(); _dress(p)
+	var p: Node = load("res://art/props.glb").instantiate(); _dress(p, false)
 	for k in KINDS + ["scanner", "bag", "sign"]: var n: Node3D = p.find_child(k, true, false); n.owner = null; n.get_parent().remove_child(n); n.transform = Transform3D.IDENTITY; props[k] = n
 	p.free(); scanner = props.scanner; cam.add_child(scanner); scanner.scale = Vector3.ONE * 1.05
-	bag = props.bag; add_child(bag); bag.position = Vector3(0.40, 1.0, -0.98); bag.rotation.y = -0.35; bag.scale = Vector3.ONE * 0.8
+	bag = props.bag; add_child(bag); bag.position = Vector3(0.30, 1.0, -1.03); bag.rotation.y = -0.25; bag.scale = Vector3.ONE * 0.72
 func _sound() -> void:
 	for k in ["music_base", "music_drive", "rain"]:
 		var s: AudioStreamWAV = load("res://snd/%s.wav" % k); s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_end = int(s.get_length() * s.mix_rate)
@@ -113,15 +125,15 @@ func _clear() -> void:
 	for i in items: i.n.queue_free()
 	items.clear()
 func _deal() -> void:
-	var spots := [Vector2(-0.24, 0.98), Vector2(-0.02, 1.02), Vector2(0.19, 0.99), Vector2(-0.31, 0.80), Vector2(-0.10, 0.81), Vector2(0.10, 0.82), Vector2(0.27, 0.80), Vector2(-0.20, 0.62), Vector2(0.0, 0.63), Vector2(0.19, 0.62)]
+	var spots := [Vector2(-0.30, 0.98), Vector2(-0.11, 1.00), Vector2(0.07, 0.98), Vector2(-0.33, 0.75), Vector2(-0.14, 0.77), Vector2(0.05, 0.75), Vector2(0.24, 0.77), Vector2(-0.22, 0.57), Vector2(-0.03, 0.58), Vector2(0.16, 0.57)]
 	var ks := KINDS.duplicate(); ks.shuffle()
 	for i in spots.size():
-		var d := _new_item(ks[i % ks.size()]); d.home = Vector3(spots[i].x * 0.86 + randf_range(-0.012, 0.012), 1.004, -spots[i].y + 0.02); d.state = "drop"; d.t = -0.07 * i; d.from = d.home + Vector3(0, 0.45, -0.35); d.n.position = d.from; d.n.scale = Vector3.ONE * 0.92
+		var d := _new_item(ks[i % ks.size()]); d.home = Vector3(spots[i].x * 0.86 + randf_range(-0.012, 0.012), 1.004, -spots[i].y + 0.02); d.state = "drop"; d.t = -0.07 * i; d.from = Vector3(d.home.x * 0.7, 0.80, -1.24); d.n.position = d.from; d.n.visible = false; d.n.scale = Vector3.ONE * 0.92
 		d["blob"] = _blob(self, 0.17, d.home + Vector3(0, 0.002 + 0.0002 * i, 0.012)); d.blob.visible = false
 func _counter() -> void:
 	mode = "counter"; clock = 0; store.show(); hall.hide(); guest.show(); bag.show(); _clear(); _deal(); spotted = false; thief_z = -7.4; fall = 0; siren = 0; combo = 0
-	cam.position = Vector3(0, 1.80, 0.27); cam.rotation = Vector3(-0.50, 0, 0); cam.fov = 60
-	power_to = Vector3.ONE if round_no % 2 == 0 else Vector3(0.055, 0.075, 0.16); thief.visible = round_no % 2 == 0
+	cam.position = Vector3(0, 1.80, 0.27); cam.rotation = Vector3(TILT, 0, 0); cam.fov = 60
+	power_to = Vector3.ONE if round_no % 2 == 0 else DARK; waves = round_no % 2; thief.visible = round_no % 2 == 0
 	if round_no % 2 == 1: hud.say("정전! 비춰서 찾아요", Color(1, 0.9, 0.5), 3.0); Sound.play_shutter()
 	else: hud.say("한 줄로 그어요", Color.WHITE, 1.8)
 func _spot_thief() -> void:
@@ -137,14 +149,14 @@ func _hit(d: Dictionary) -> void:
 	hud.pop("삑!" if combo < 2 else "삑 x%d" % combo, p, 22 + mini(combo, 10) * 2, Color(0.55, 1, 0.65)); d.state = "got"; d.t = 0; d.from = d.n.position
 	if d.has("blob"): d.blob.queue_free(); d.erase("blob")
 	_spark(d.n.global_position)
-	if mode == "chase": gap -= 0.17
+	if mode == "chase": gap -= 0.13
 func _spark(at: Vector3) -> void:
 	var c := CPUParticles3D.new(); c.one_shot = true; c.amount = 12; c.lifetime = 0.45; c.explosiveness = 1; c.spread = 180; c.initial_velocity_min = 0.35; c.initial_velocity_max = 0.9; c.gravity = Vector3(0, -1.2, 0); c.scale_amount_min = 0.5; c.scale_amount_max = 1.0
 	var q := QuadMesh.new(); q.size = Vector2(0.012, 0.012); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.albedo_color = Color(1.4, 3.0, 1.6); q.material = m; c.mesh = q
 	add_child(c); c.global_position = at; c.emitting = true; get_tree().create_timer(0.8).timeout.connect(c.queue_free)
 func _sweep(a: Vector2, b: Vector2) -> void:
 	for d in items:
-		if d.state in ["wait", "fly"] and not cam.is_position_behind(d.n.global_position):
+		if (d.state in ["wait", "fly"] or (d.state == "drop" and d.t > 0.15)) and not cam.is_position_behind(d.n.global_position):
 			var c: Vector3 = d.n.global_position + d.n.global_basis.y * 0.065; var p := cam.unproject_position(c); var r := clampf(30.0 / maxf(0.3, cam.global_position.distance_to(c)), 22.0, 80.0)
 			if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < r: _hit(d)
 	if mode == "counter" and thief.visible and clock > 3.0:
@@ -155,8 +167,8 @@ func _sweep(a: Vector2, b: Vector2) -> void:
 		if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < 90: _arrest()
 func _arrest() -> void:
 	mode = "caught"; clock = 0; Engine.time_scale = 0.45; Sound.play_fever(); Sound.play_line(); cash += 300; hud.say("삑! 도둑 1명 검거", Color(0.55, 1, 0.65), 3.2); hud.flash = 1; hud.flash_col = Color(0.7, 1, 0.8); hud.pop("+$300", Vector2(get_viewport().get_visible_rect().size.x / 2, 330), 58, Color(1, 0.86, 0.36))
-	for i in 26:
-		var d := _new_item(KINDS.pick_random()); d.state = "burst"; d.n.position = tj.sack.global_position + Vector3(randf_range(-.2, .2), 0.1, 0.1); d.vel = Vector3(randf_range(-1.3, 1.3), randf_range(1.6, 3.6), randf_range(-0.6, 1.5)); d.lean = randf_range(-6, 6)
+	for i in 18:
+		var d := _new_item(KINDS.pick_random()); d.state = "burst"; d.n.position = tj.sack.global_position + Vector3(randf_range(-.2, .2), 0.1, 0.1); d.vel = Vector3((1 if i % 2 else -1) * randf_range(0.45, 1.3), randf_range(0.8, 2.0), randf_range(-2.4, -0.9)); d.n.rotation = Vector3(-0.5, 0, d.lean * 2)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if bot: return
@@ -194,10 +206,15 @@ func _process(dt: float) -> void:
 	clock += dt; age += dt; frame += 1; shown = move_toward(shown, cash, maxf(1, absf(cash - shown)) * dt * 6)
 	if bot: _bot(dt)
 	power = power.lerp(power_to, minf(1, dt * 7)); var dark := 1.0 - clampf(power.x, 0, 1); torch = lerpf(torch, dark * (1.0 if down else 0.55), minf(1, dt * 8))
-	var pol := siren * (Vector3(1.3, 0.05, 0.12) if fmod(age, 0.5) < 0.25 else Vector3(0.08, 0.16, 1.5)); var vs := get_viewport().get_visible_rect().size; var tv := Vector3(aim.x / vs.x, aim.y / vs.y, torch * 2.2)
+	var swing := smoothstep(-0.5, 0.5, sin(age * 5.0))
+	var pol := siren * Vector3(0.9, 0.05, 0.10).lerp(Vector3(0.08, 0.16, 1.1), swing); var vs := get_viewport().get_visible_rect().size; var tv := Vector3(aim.x / vs.x, aim.y / vs.y, torch * 2.2)
 	for m in baked: m.set_shader_parameter("power", power); m.set_shader_parameter("siren", pol); m.set_shader_parameter("torch", tv)
 	street_m.set_shader_parameter("siren", pol)
-	key.light_energy = 0.95 * power.x; back.light_energy = 0.12 + 0.78 * power.x + siren * 1.2; back.light_color = Color(0.45, 0.72, 1.0) if siren < 0.1 else (Color(1, 0.15, 0.2) if fmod(age, 0.5) < 0.25 else Color(0.2, 0.35, 1)); env.ambient_light_energy = 0.12 + 1.13 * power.x
+	key.light_energy = 0.95 * power.x; back.light_energy = 0.03 + 0.87 * power.x + siren * 1.2; back.light_color = Color(0.45, 0.72, 1.0) if siren < 0.1 else Color(1, 0.15, 0.2).lerp(Color(0.2, 0.35, 1), swing); env.ambient_light_energy = 0.03 + 1.22 * power.x
+	var night := power_to.x < 0.1   # lights out: no sky light at all (scaling the sky instead makes the engine rebuild its reflections)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if night else Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if night else Environment.REFLECTION_SOURCE_SKY; env.ambient_light_color = Color(0.5, 0.6, 1.0)
+	if night: env.ambient_light_energy = 0.10
+	for m in codes: m.emission_energy_multiplier = power.x
 	spot.light_energy = torch * 2.6; var ray := cam.project_ray_normal(aim); spot.look_at(cam.global_position + ray * 2.0, Vector3.UP)
 	_scan_pose(dt); _items(dt); call("_do_" + mode, dt)
 	var d := -60.0 if mode not in ["chase", "final", "alarm"] else -11.0; mus.music_drive.volume_db = move_toward(mus.music_drive.volume_db, d, dt * 90)
@@ -207,7 +224,7 @@ func _process(dt: float) -> void:
 	if shot_dir != "" and frame % 1 == 0: _shoot()
 func _scan_pose(dt: float) -> void:
 	var vs := get_viewport().get_visible_rect().size; var a := Vector2(aim.x / vs.x - 0.5, aim.y / vs.y - 0.5)
-	var home := Vector3(a.x * 0.27 + 0.02, -0.262 - absf(a.x) * 0.02, -0.60); scanner.position = scanner.position.lerp(home, minf(1, dt * 14))
+	var home := Vector3(a.x * 0.27 + 0.02, -0.31 - absf(a.x) * 0.02, -0.60); scanner.position = scanner.position.lerp(home, minf(1, dt * 14))
 	var to := cam.to_local(cam.global_position + cam.project_ray_normal(aim) * 1.15) - scanner.position; var bs := Basis.looking_at((to.normalized() + Vector3(0, 0.22, 0)).normalized(), Vector3(0.30, 1, 0))
 	scanner.basis = scanner.basis.orthonormalized().slerp(bs, minf(1, dt * 14)).scaled(Vector3.ONE * 0.95); tip = cam.unproject_position(scanner.global_transform * Vector3(0, 0, -0.135))
 func _items(dt: float) -> void:
@@ -215,19 +232,19 @@ func _items(dt: float) -> void:
 		var n: Node3D = d.n; d.t += dt
 		match d.state:
 			"drop":
-				var k := clampf(d.t / 0.34, 0, 1); n.position = d.from.lerp(d.home, k) + Vector3(0, sin(k * PI) * 0.12, 0); n.rotation = Vector3(-0.62 * k, 0, d.lean + (1 - k) * 2.0)
+				var k := clampf(d.t / 0.34, 0, 1); n.visible = d.t > 0; n.position = d.from.lerp(d.home, 1.0 - pow(1.0 - k, 2.0)) + Vector3(0, sin(k * PI) * 0.10, 0); n.rotation = Vector3(-0.62 * k, 0, d.lean)
 				if k >= 1: d.state = "wait"; d.t = 0; d.blob.visible = true; Sound.play_pop()
 			"wait": var s := exp(-d.t * 9.0) * cos(d.t * 34.0) * 0.16; n.scale = Vector3(1 + s, 1 - s, 1 + s) * 0.92; n.rotation.x = -0.62
 			"got":
 				var k := minf(1, d.t / 0.36)
-				if mode in ["chase", "final", "caught"]: n.position = d.from.lerp(cam.to_global(Vector3(0.05, -0.75, -0.7)), k * k); n.rotation.y += dt * 14
-				else: n.position = d.from.lerp(bag.position + Vector3(0, 0.14, 0), k) + Vector3(0, sin(k * PI) * 0.26, 0); n.rotation += Vector3(dt * 5, dt * 12, 0)
-				n.scale = Vector3.ONE * (1.0 - 0.45 * k)
+				if mode in ["chase", "final", "caught"]: n.position = d.from.lerp(cam.to_global(Vector3(0.05, -0.75, -0.7)), k * k)
+				else: n.position = d.from.lerp(bag.position + Vector3(0, 0.12, 0), smoothstep(0.0, 1.0, k)) + Vector3(0, sin(k * PI) * 0.12, 0); n.rotation = n.rotation.lerp(Vector3(-0.2, 0, 0), k)
+				n.scale = Vector3.ONE * (0.92 - 0.42 * k)
 				if k >= 1: d.state = "gone"
 			"fly":
-				d.vel.y -= 1.9 * dt; n.position += d.vel * dt; n.rotation = Vector3(-0.15, sin(d.t * 2.4 + d.lean * 9) * 0.35, d.lean * 3 + sin(d.t * 3.0) * 0.3)
-				if n.position.z > cam.position.z - 0.35 or n.position.y < 0.02: d.state = "gone"; gap += 0.10; combo = 0; Sound.play_thud()
-			"burst": d.vel.y -= 5.0 * dt; n.position += d.vel * dt; n.rotation += Vector3(d.lean, d.lean * 0.7, d.lean) * dt; if n.position.y < 0.03: n.position.y = 0.03; d.vel = Vector3(d.vel.x * 0.5, -d.vel.y * 0.35, d.vel.z * 0.5); d.lean *= 0.5
+				d.vel.y -= 1.9 * dt; n.position += d.vel * dt; n.rotation = Vector3(-0.15, 0, d.lean + sin(d.t * 3.0) * 0.12)
+				if n.position.z > cam.position.z - 0.35 or n.position.y < 0.02: d.state = "gone"; gap += 0.20; combo = 0; Sound.play_thud()
+			"burst": d.vel.y -= 5.0 * dt; n.position += d.vel * dt; if n.position.y < 0.03: n.position.y = 0.03; d.vel = Vector3(d.vel.x * 0.5, -d.vel.y * 0.35, d.vel.z * 0.5)
 	for d in items.duplicate(): if d.state == "gone": d.n.queue_free(); items.erase(d)
 
 func _arms(l: float, r: float, fl: float, fr: float) -> void: tj.armL.rotation.x = l; tj.armR.rotation.x = r; tj.foreL.rotation.x = fl; tj.foreR.rotation.x = fr
@@ -236,7 +253,7 @@ func _run_pose(ph: float, amp: float) -> void:
 	_arms(s * 1.0 * amp, -2.35, -1.35, -0.9); tj.armL.rotation.z = 0.35 * amp; tj.armR.rotation.z = -0.2
 	tj.hips.position.y = 0.46 + absf(cos(ph)) * 0.075 * amp; tj.torso.rotation = Vector3(0.18 * amp, s * 0.20 * amp, sin(ph) * 0.06); tj.torso.scale = Vector3(1, 1, 1) + Vector3(1, -1.4, 1) * 0.035 * cos(ph * 2.0) * amp; tj.sack.rotation = Vector3(sin(ph * 2) * 0.10, 0, s * 0.14) * amp
 func _guest_pose(dt: float, scared: float) -> void:
-	var look := clampf((aim.x - 195) / 390.0, -0.5, 0.5); gj.ghead.rotation.y = lerpf(gj.ghead.rotation.y, look * 0.7 if scared < 0.5 else 2.3, minf(1, dt * 7)); gj.ghead.rotation.x = lerpf(gj.ghead.rotation.x, 0.24 if scared < 0.5 else -0.05, minf(1, dt * 6)); gj.ghead.rotation.z = sin(age * 3.8) * 0.035
+	var look := clampf(aim.x / get_viewport().get_visible_rect().size.x - 0.5, -0.5, 0.5); gj.ghead.rotation.y = lerpf(gj.ghead.rotation.y, look * 0.7 if scared < 0.5 else 2.3, minf(1, dt * 7)); gj.ghead.rotation.x = lerpf(gj.ghead.rotation.x, 0.24 if scared < 0.5 else -0.05, minf(1, dt * 6)); gj.ghead.rotation.z = sin(age * 3.8) * 0.035
 	gj.gtorso.position.y = 0.6 + absf(sin(age * 3.8)) * 0.008 + scared * absf(sin(age * 16)) * 0.02
 	for s in [["L", 1.0], ["R", -1.0]]: gj["garm" + s[0]].rotation = Vector3(-0.42 - scared * 2.0, 0, s[1] * (0.10 + scared * 0.25)); gj["gfore" + s[0]].rotation = Vector3(-1.02 + scared * 0.6, 0, 0)
 func _do_counter(dt: float) -> void:
@@ -245,30 +262,32 @@ func _do_counter(dt: float) -> void:
 		thief_z = -5.5 + sin(clock * 0.5) * 0.4; var ph := clock * 5.0; thief.position = Vector3(0.74 + 0.10 * sin(clock * 0.8), 0, thief_z); thief.rotation.y = 0.5 + 0.9 * sin(clock * 0.8); _run_pose(ph, 0.32); tj.torso.rotation.x = 0.30; _arms(-1.7 + sin(clock * 5) * 0.5, -2.35, -0.6, -0.9); tj.head.rotation.y = sin(clock * 1.7) * 0.5
 	var left := items.filter(func(d): return d.state in ["wait", "drop"]).size()
 	if thief.visible and clock > 11.0: _spot_thief()
+	elif left == 0 and waves > 0: waves -= 1; _deal()
 	elif left == 0 and not thief.visible: round_no += 1; _counter()
 	elif left == 0 and clock > 3.2: _spot_thief()
 func _do_alarm(dt: float) -> void:
 	_guest_pose(dt, 1); thief.rotation.y = lerp_angle(thief.rotation.y, 0.0 if clock < 0.7 else PI, minf(1, dt * 12)); _run_pose(clock * 16, 0.0 if clock < 0.7 else 1.0); tj.torso.rotation.x = -0.2 if clock < 0.7 else 0.2; tj.head.rotation.y = 0
 	if clock < 0.7: thief.position.y = absf(sin(clock / 0.35 * PI)) * 0.14; _arms(-2.6, -2.6, -0.3, -0.3)
 	else: thief.position.y = 0; thief.position.z -= 2.4 * dt; thief.position.x = lerpf(thief.position.x, 0, dt * 3)
-	var k := smoothstep(0.75, 1.55, clock); cam.position = Vector3(-0.18 * sin(k * PI), 1.80 + 0.45 * sin(k * PI) - 0.42 * k, 0.27 - 3.0 * k); cam.rotation.x = -0.50 + 0.36 * k + (0.22 * sin(clamp(clock / 0.75, 0, 1) * PI / 2) * (1 - k)); cam.fov = 60 + 8 * k
+	var k := smoothstep(0.75, 1.55, clock); cam.position = Vector3(-0.18 * sin(k * PI), 1.80 + 0.45 * sin(k * PI) - 0.42 * k, 0.27 - 3.0 * k); cam.rotation.x = TILT + (-0.14 - TILT) * k + (0.22 * sin(clamp(clock / 0.75, 0, 1) * PI / 2) * (1 - k)); cam.fov = 60 + 8 * k
 	guest.position.x = -0.07 - 0.55 * smoothstep(0.7, 1.05, clock)
 	if clock > 1.55: guest.position.x = -0.07; _chase()
 func _hall(dt: float, v: float) -> void:
 	speed = lerpf(speed, v, minf(1, dt * 3)); run = fmod(run + speed * dt, PERIOD)
 	for i in 4: chunks[i].position.z = 3.0 + PERIOD * (1 - i) + run
 func _do_chase(dt: float) -> void:
-	_hall(dt, 4.3); var ph := clock * 12.0; gap = clampf(gap + dt * 0.05, 1.1, 4.2); var x := sin(clock * 1.15) * 0.38
-	thief.position = Vector3(x, 0, lerpf(thief.position.z, -gap, minf(1, dt * 5)) if clock > 0.1 else -gap); thief.rotation.y = PI - cos(clock * 1.15) * 0.22; _run_pose(ph, 1.0)
+	_hall(dt, 4.3); var ph := clock * 12.0; gap = clampf(gap + dt * 0.05, 1.1, 4.2); var x := sin(clock * 1.15) * 0.38 * clampf((gap - 0.4) / 2.6, 0.35, 1.0); var far := 2.15 + (gap - 1.2) * 0.64
+	thief.position = Vector3(x, 0, lerpf(thief.position.z, -far, minf(1, dt * 5)) if clock > 0.1 else -far); thief.rotation.y = PI - cos(clock * 1.15) * 0.22; _run_pose(ph, 1.0)
 	tj.head.rotation.y = (2.4 if fmod(clock, 3.0) > 2.2 else 0.0) * 0.55
 	cam.position = Vector3(x * 0.35, 1.36 + absf(sin(clock * 6)) * 0.018, 0); cam.rotation = Vector3(-0.17, 0, -x * 0.05 + sin(clock * 6) * 0.004); cam.fov = 68
 	step_t += dt; if step_t > 0.262: step_t = 0; Sound._play(Sound.sfx_thud, 1.7, -16.0)
+	if clock > 17.0 and clock - dt <= 17.0: hud.say("서둘러요! 도망친다!", Color(1, 0.6, 0.4), 2.0)
 	next_throw -= dt
 	if next_throw < 0:
 		next_throw = 0.85
 		for i in (2 if clock < 4 else 3):
-			var d := _new_item(KINDS.pick_random()); d.state = "fly"; d.n.scale = Vector3.ONE * 1.15; d.n.position = thief.position + Vector3((i - 1) * 0.16, 1.05 + 0.1 * i, 0.45); d.vel = Vector3((i - 0.8) * 0.17 - x * 0.2, 0.85 + 0.16 * i, 1.25 + gap * 0.16)
-	if clock > 25.0 and gap > 1.2: round_no += 1; thief.rotation = Vector3.ZERO; _counter(); hud.say("놓쳤다...", Color(1, 0.45, 0.45), 2.5); Sound.play_miss(); return
+			var d := _new_item(KINDS.pick_random()); d.state = "fly"; d.n.scale = Vector3.ONE * 1.15; d.n.position = thief.position + Vector3((i - 1) * 0.16, 1.05 + 0.1 * i, 0.45); var fly := 1.25 + 0.12 * i; var to := Vector3(cam.position.x + [-0.13, 0.13, 0.0][i] + randf_range(-0.03, 0.03), 1.16 + randf_range(-0.06, 0.08), -0.75); d.vel = (to - d.n.position) / fly + Vector3(0, 0.95 * fly, 0)
+	if clock > LIMIT and gap > 1.2: round_no += 1; thief.rotation = Vector3.ZERO; _counter(); hud.say("놓쳤다...", Color(1, 0.45, 0.45), 2.5); Sound.play_miss(); return
 	if gap <= 1.2: mode = "final"; clock = 0; _clear(); hud.say("등에 바코드가 있다!", Color(1, 0.86, 0.36), 3.0); Sound.play_chime()
 func _do_final(dt: float) -> void:
 	Engine.time_scale = lerpf(Engine.time_scale, 0.35, minf(1, dt * 8)); _hall(dt, 4.3); _run_pose(age * 12, 1.0); thief.position = thief.position.lerp(Vector3(0, 0, -1.32), minf(1, dt * 5)); thief.rotation.y = lerp_angle(thief.rotation.y, PI, dt * 6); cam.position = cam.position.lerp(Vector3(0, 1.30, 0), dt * 4); cam.rotation = cam.rotation.lerp(Vector3(-0.22, 0, 0), dt * 5); cam.fov = lerpf(cam.fov, 60, dt * 4)
