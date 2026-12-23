@@ -1,9 +1,10 @@
+import os; HERE=os.path.dirname(os.path.abspath(__file__)).replace("\\","/")+"/"; os.makedirs(HERE+"out",exist_ok=True)
 import re
-src=open("C:/Users/gony/AppData/Local/Temp/claude/s/840777986427/scratchpad/p12/chars.py",encoding="utf8").read(); exec(src.split("# ------------------------------------------------ the thief")[0])
+src=open(HERE+"chars.py",encoding="utf8").read(); exec(src.split("# ------------------------------------------------ the thief")[0])
 P12=O.replace("out/",""); import bmesh
 for n in("pack","drink","barcode"):
     m=bpy.data.materials.new(n); m.use_nodes=True; b=next(x for x in m.node_tree.nodes if x.type=="BSDF_PRINCIPLED"); b.inputs["Roughness"].default_value=.3 if n!="barcode" else .6
-    if n!="barcode": t=m.node_tree.nodes.new("ShaderNodeTexImage"); t.image=bpy.data.images.load(P12+n+".png"); m.node_tree.links.new(t.outputs[0],b.inputs["Base Color"])
+    if n!="barcode": t=m.node_tree.nodes.new("ShaderNodeTexImage"); t.image=bpy.data.images.load(P12+n+".webp"); m.node_tree.links.new(t.outputs[0],b.inputs["Base Color"])
     M[n]=m
 for k,c,r in(("alu",(.75,.76,.78),.2),("rice",(.90,.89,.84),.7),("nori",(.012,.022,.016),.5),("lid",(.88,.84,.74),.4),("cap",(.85,.10,.08),.35),("tea",(.30,.36,.06),.08),("oj",(.90,.36,.03),.08),("plastic",(.80,.82,.86),.3),("plastic2",(.10,.12,.20),.35),("rubber",(.03,.03,.04),.6),("lens",(.45,.01,.02),.08),("blue",(.06,.22,.55),.4)):
     m=bpy.data.materials.new(k); m.use_nodes=True; b=next(x for x in m.node_tree.nodes if x.type=="BSDF_PRINCIPLED"); b.inputs["Base Color"].default_value=(*c,1); b.inputs["Roughness"].default_value=r; M[k]=m

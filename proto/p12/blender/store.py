@@ -1,7 +1,8 @@
+import os; HERE=os.path.dirname(os.path.abspath(__file__)).replace("\\","/")+"/"; os.makedirs(HERE+"out",exist_ok=True)
 # Builds the convenience store, bakes its light with Cycles, writes out/store.glb + lightmap + panorama.
 import bpy, math, random, sys, numpy as np, os
 from mathutils import Vector
-O="C:/Users/gony/AppData/Local/Temp/claude/s/840777986427/scratchpad/p12/"; OUT=O+"out/"
+O=HERE; OUT=O+"out/"
 MODE=sys.argv[sys.argv.index("--")+1] if "--" in sys.argv else "look"
 random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -56,7 +57,7 @@ def mat(name,image=None,color=None,emit=0,rough=.5):
     if color: b.inputs["Base Color"].default_value=(*color,1)
     if color and emit: b.inputs["Emission Color"].default_value=(*color,1); b.inputs["Emission Strength"].default_value=emit
     return m
-pack=bpy.data.images.load(O+"pack.png"); drink=bpy.data.images.load(O+"drink.png"); street=bpy.data.images.load(O+"street.png")
+pack=bpy.data.images.load(O+"pack.webp"); drink=bpy.data.images.load(O+"drink.webp"); street=bpy.data.images.load(O+"street.webp")
 
 fix=G("fixtures"); pk=G("pack"); dr=G("drink"); gl=G("glow"); warm=G("warm"); glass=G("glass")
 def cell(i,j,m=.03): return lambda u,v:((i+m+(1-2*m)*u)/6,(j+m+(1-2*m)*v)/6)

@@ -1,6 +1,7 @@
+import os; HERE=os.path.dirname(os.path.abspath(__file__)).replace("\\","/")+"/"; os.makedirs(HERE+"out",exist_ok=True)
 import bpy, math, sys
 from mathutils import Vector
-O="C:/Users/gony/AppData/Local/Temp/claude/s/840777986427/scratchpad/p12/out/"
+O=HERE+"out/"
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
 C={"skin":((.80,.50,.36),.42),"skin2":((.87,.60,.46),.42),"blush":((.84,.46,.35),.5),"black":((.022,.022,.03),.75),"mask":((.012,.012,.02),.35),"cream":((.80,.76,.68),.85),"stripe":((.035,.035,.06),.85),
  "pants":((.05,.06,.10),.85),"shoe":((.55,.09,.06),.4),"sole":((.85,.84,.80),.6),"white":((.92,.92,.90),.12),"iris":((.10,.05,.025),.08),"iris2":((.05,.16,.12),.08),"mouth":((.22,.04,.05),.5),"sack":((.42,.27,.14),.9),"rope":((.65,.48,.28),.9),
