@@ -40,7 +40,9 @@ with tempfile.TemporaryDirectory(prefix="mart-ios-") as tmp:
             raise SystemExit(result.stdout[-1000:] + result.stderr)
     project = export / f"{name}.xcodeproj"
     pbx = project / "project.pbxproj"
-    data = pbx.read_text()
+    # Xcode handles the distribution identity during export of the archive.
+    data = pbx.read_text().replace('CODE_SIGN_IDENTITY = "Apple Distribution";',
+                                   'CODE_SIGN_IDENTITY = "Apple Development";')
     if not team:
         data = data.replace("UNSIGNED00", '""')
         options = export / name / "export_options.plist"

@@ -10,7 +10,7 @@ static func fresh() -> Dictionary:
 		"vol_music": 1.0, "vol_sfx": 1.0, "shake": true, "endless_best": 0,
 		"owned": ["red", "beep", "scanner", "cheese"], "laser": "red", "voice": "beep", "gun": "scanner", "cat": "cheese",
 		"lang": "", "revive_day": "", "fails": 0,
-		"met": {}, "book_new": false,   # customer book: look -> {n: visits, one: one-line beeps, story: [nights]}
+		"stamps": {}, "met": {}, "book_new": false,   # customer book: look -> {n: visits, one: one-line beeps, story: [nights]}
 		"daily_date": "", "daily_best": 0, "daily_days": 0}
 
 
@@ -58,6 +58,18 @@ static func meet(save: Dictionary, look: int, one_line: bool, story_night := 0) 
 	if news != "":
 		save["book_new"] = true
 	return news
+
+
+## A stamp is personal to this regular. Wallet rewards never affect night scores.
+static func stamp(save: Dictionary, look: int) -> int:
+	var stamps: Dictionary = save["stamps"]
+	var key := str(look)
+	var count := int(stamps.get(key, 0)) + 1
+	stamps[key] = count
+	if count % D.STAMP_GOAL == 0:
+		save["wallet"] = int(save["wallet"]) + D.STAMP_REWARD
+		save["book_new"] = true
+	return count
 
 
 ## One-line beeps it takes to hear the secret.

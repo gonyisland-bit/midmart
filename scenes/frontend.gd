@@ -558,6 +558,11 @@ func show_person(look: int) -> void:
 		side.add_child(hearts)
 		for i in need:
 			hearts.add_child(Style.label("♥", 22, Style.PINK if i < one else Color(0.8, 0.76, 0.86)))
+		if main.D.FAVORS.has(look):
+			var count := int(main.save["stamps"].get(str(look), 0))
+			var stamps := tr("도장 %d/3") % (count % main.D.STAMP_GOAL)
+			side.add_child(Style.label(stamps + "  ·  ★ %d" % (count / main.D.STAMP_GOAL), 13, Style.VIOLET))
+			side.add_child(Style.label("도장 3개 · 지갑 +$200", 11, Style.SOFT))
 		var tale: Dictionary = who.get("story", {main.D.GHOST_NIGHT: main.D.GHOST_LINES} if look == 8 else {})
 		for n in tale:
 			var heard: bool = m["story"].any(func(x): return int(x) == n)

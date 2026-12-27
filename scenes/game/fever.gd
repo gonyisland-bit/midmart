@@ -2,12 +2,12 @@ extends Node
 ## The closing party: once a night, after the last customer, if the gauge was filled. One guest, one
 ## dance that everybody joins; products rain down and everything you touch counts, tapped or swept.
 
-const SECONDS := 13.0
+const SECONDS := 10.0
 const FINALE := 4.0            # the last seconds pour
 const EVERY := 0.17
 const MOST := 11
-const PAY := 3
-const GOLD_PAY := 15
+const PAY := 2
+const GOLD_PAY := 10
 const TUNE := [9, 12, 14, 16, 19, 16, 21, 19, 24, 21, 16, 14]
 const CHEERS := ["가즈아!", "삑삑삑!", "미쳤다!", "흔들어!", "춤춰!", "대박!"]
 

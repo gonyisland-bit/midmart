@@ -327,6 +327,13 @@ func say(who: String, text: String) -> void:
 	_bubble.create_tween().tween_property(_bubble, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+func request(text: String) -> void:
+	# A second, compact line keeps the guest's name and dialogue intact.
+	_bubble_name.text = _bubble_name.text.get_slice(" · ", 0) + "\n" + text
+	_bubble.reset_size()
+	_bubble.position = Vector2(minf(180 - _bubble.size.x * 0.5, 272 - _bubble.size.x), 302 - _bubble.size.y)
+
+
 func hush() -> void:
 	_bubble.visible = false
 

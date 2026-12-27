@@ -1,6 +1,6 @@
 extends Node
 ## Test player: godot --path . -- --bot [--nights=7] [--from=1] [--speed=450] [--delay=0.8]
-##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--nopoke] [--fast=1] [--gun=banana] [--shots=DIR]
+##   [--wobble=0] [--taps=5.5] [--slip=0.2] [--tap] [--careless] [--nopoke] [--fast=1] [--gun=banana] [--shots=DIR] [--seed=42 --perk=none]
 ## Draws a nearest-first line at a finger speed (px/s). --tap pokes barcodes one by one instead,
 ## --careless ignores the phone. --nocat never uses the cat. --fast runs the clock faster. Goes on after a failure.
 
@@ -41,6 +41,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var v := a.get_slice("=", 1)
 		match a.get_slice("=", 0):
+			"--seed": main.test_seed = int(v)
 			"--nights": last = int(v)
 			"--from": first = int(v)
 			"--speed": speed = float(v)
@@ -96,7 +97,7 @@ func _process(delta: float) -> void:
 		if main.offers.is_empty():
 			main.start_night(main.night)
 		else:
-			main.choose(perk if perk != "" else main.offers.pick_random()["id"])
+			main.choose("" if perk == "none" else (perk if perk != "" else main.offers.pick_random()["id"]))
 	elif main.state == "result" and _idle > 1.0:
 		if _idle - delta <= 1.0:
 			print("NIGHT %d %s perk=%s tips=%d served=%d angry=%d lines=%d longest=%d party=%d full_at=%d air=%d items=%d sec=%.0f" % [main.night, "WALK" if main.angry >= main.hearts else "done", main.perk, main.tips, main.served, main.angry, main.lines, main.best_chain, main.fevers, main.party_at, main.air_all, main.sold.size(), _t])

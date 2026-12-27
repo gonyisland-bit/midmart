@@ -112,6 +112,13 @@ var pose_t: float = 0.0        # the customer is busy with a photo or a snack
 var sold_now: int = 0           # beeps for this customer
 var on_sale: bool = false      # started with the half-price sticker: first stroke pays double
 var look: int = 0               # who is at the counter
+var favor := -1
+var basket_help := 0
+var swapped := false
+var left_first := false
+var favor_done := false
+var assisted := false
+var test_seed := 0
 var bot: bool = false          # -- --bot (see game/bot.gd)
 var shots_dir: String = ""
 
@@ -323,6 +330,8 @@ func start_night(n: int) -> void:
 	world.hold(str(save["gun"]))
 	world.cat.dress(str(save["cat"]))
 	laser.enabled = true
+	if bot and test_seed:
+		seed(test_seed + night * 137)
 	schedule = Orders.schedule(night, int(_cfg()["customers"]))
 	_mood_up()
 	stage.customers([], _crowd_size())
@@ -467,6 +476,8 @@ func _next_customer() -> void:
 	var my := run_id
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(today()) + cust_index * 7919 if night == DAILY_NIGHT else randi()
+	if bot and test_seed and night != DAILY_NIGHT:
+		rng.seed = test_seed + night * 137 + cust_index * 7919
 	order = Orders.make(cust_index, night, _cfg(), schedule, rng)
 	cust_index += 1
 	phase = "enter"
@@ -485,6 +496,15 @@ func _next_customer() -> void:
 	stall_t = 0.4
 	tappy = order["flood"] or order["basket"] or order["crowd"]
 	tutorial = night == 1 and cust_index == 1
+	basket_help = 0
+	swapped = false
+	left_first = false
+	favor_done = false
+	assisted = false
+	favor = int(order["reg"].get("look", -1))
+	# A special night can override the guest's usual way of placing goods.
+	if not D.FAVORS.has(favor) or (order["style"] != order["reg"].get("style", "spill") and not (favor == 2 and order["toss"])):
+		favor = -1
 	_update_hud()
 	look = order["reg"].get("look", order["who"].get("look", 6))
 	world.friends_on = order["crowd"] and not order["king"]
@@ -508,11 +528,25 @@ func _next_customer() -> void:
 	if order["ghost"] or (order["dark"] and night in [5, 6]):
 		SoundManager.play_ghost()
 	stage.set_dark(order["dark"])
-	stage.caption(_pick_caption())
+	var caption := _pick_caption()
+	if favor >= 0:
+		var favor_goal: String = D.FAVORS[favor][0]
+		if favor == 2 and not order["toss"]:
+			favor_goal = "게이지 절반 전에 한 줄"
+		if favor == 4 and order["sale"]:
+			favor_goal = "게이지 절반 전에 한 줄"
+		var task := tr(favor_goal) + "  +$%d" % D.FAVOR_TIP
+		if caption.is_empty() or order["toss"]:
+			caption = task
+		else:
+			stage.request(task)
+	stage.caption(caption)
 	spill.spill(order, order["seed"])
 	spill.moving = true
 	SoundManager.play_whoosh()
 	patience_max = order["patience"]
+	if is_night() and night >= 3 and not order["basket"]:
+		patience_max *= 1.0 - 0.025 * mini(night - 2, 5)
 	patience = patience_max
 	stage.patience(1.0)
 	clock_running = false
@@ -546,6 +580,7 @@ func _on_pressed(at: Vector2) -> void:
 	twin_t = false
 	spill.stroke_over()
 	if phase == "play" and spill.poke_basket(at):
+		basket_help += 1
 		clock_running = true   # helping out cheers them up
 		patience = minf(patience_max, patience + patience_max * 0.06)
 		fx.float_text(Spill.BASKET + Vector2(26, -34), "♥", Color(1, 0.45, 0.65), 24)
@@ -582,6 +617,8 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 		cust_tip += AIR_PAY
 		fx.float_text(p.position + Vector2(0, -74), tr("공중 삑! +$%d") % AIR_PAY, Color(0.55, 0.95, 1), 19)
 		SoundManager.play_pop()
+	if favor == 4 and sold_now == 0:
+		left_first = not spill.items.any(func(other): return not other.bad and other.position.x < p.position.x)
 	spill.take(p)
 	if p.sale and sold_now == 0:
 		on_sale = true
@@ -595,7 +632,9 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 	sold.append([p.kind["name"], p.kind["price"]])
 	chain += 1
 	combo += 1
-	heat += 1.0 + minf(chain, 6) * 0.25
+	# Long swipes build the party. A flood cannot fill the gauge by itself.
+	if not punching:
+		heat += (0.68 if chain <= 10 else 0.18) if tappy else (0.45 if chain == 1 else 1.25 + 0.32 * mini(chain, 5))
 	best_chain = maxi(best_chain, chain)
 	laser.chain = chain
 	laser.kick()
@@ -635,6 +674,7 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 
 ## Click! Something is somewhere else now.
 func _on_moved(p: Node2D) -> void:
+	swapped = true
 	pose_t = 0.75
 	world.customer.pose = "selfie"
 	world.customer.mood("happy")
@@ -690,6 +730,7 @@ func _tap_cat() -> void:
 func _punch() -> void:
 	var my := run_id
 	punching = true
+	assisted = true
 	fish = 0
 	_show_fish()
 	guide.on = false
@@ -853,13 +894,29 @@ func _end_stroke() -> void:
 		return
 	if not punching:   # the cat's work is free
 		strokes += 1
-	var pay := chain * (16 if perk == "glove" else 8) if tappy else chain * chain * 3
+	var pay := chain * chain * 3
+	if tappy:
+		pay = (mini(chain, 10) * 7 + maxi(chain - 10, 0) * 4) * (2 if perk == "glove" else 1)
+	elif chain >= 3:
+		pay += 4 * (chain - 2)
 	if on_sale and strokes <= 1:
 		pay *= 2
 	cust_tip += pay
 	if chain > 1 and phase == "play":
 		fx.float_text(Vector2(180, 314), "+$%d" % pay, Color(1, 0.85, 0.42), 18)
 	chain = 0
+
+
+func _fulfilled(one: bool, left: float) -> bool:
+	if favor < 0 or assisted or mistakes > 0:
+		return false
+	match favor:
+		0, 1: return one and left >= 0.5
+		2: return air >= 2 if order["toss"] else one and left >= 0.5
+		4: return one and (left >= 0.5 if order["sale"] else left_first)
+		5: return basket_help >= 2
+		10: return one and not swapped
+	return one
 
 
 func _paid() -> void:
@@ -875,7 +932,7 @@ func _paid() -> void:
 	if one:
 		lines += 1
 		streak += 1
-		cust_tip += 20 * mini(streak, 5)
+		cust_tip += (12 if tappy else 20) + 10 * mini(streak - 1, 4)
 		note = tr("싹쓸이!") if tappy else tr("한 줄 삑!")
 		if angry > 0 and streak % HEAL_EVERY == 0:
 			angry -= 1
@@ -884,7 +941,7 @@ func _paid() -> void:
 			SoundManager.play_buy()
 		if streak > 1:
 			note += " x%d" % streak
-		heat += 3.0
+		heat += 1.0 if tappy else 4.0
 		if streak % 3 == 0:
 			fx.confetti()
 		SoundManager.play_line()
@@ -897,8 +954,15 @@ func _paid() -> void:
 		cust_tip += AIR_ALL
 		fx.float_text(Vector2(180, 330), tr("전부 공중에서! +$%d") % AIR_ALL, Color(0.55, 0.95, 1), 22)
 		fx.confetti()
-	var quick := int(maxf(0.0, left - 0.35) * order["kinds"].size() * 12.0)
+	var quick := int(maxf(0.0, left - 0.35) * mini(order["kinds"].size(), 6) * 8.0)
 	var total := int(round((cust_tip + quick) * float(order["reg"].get("tip", 2.0 if order["king"] else 1.0)) * {"giant": 1.15, "moon": 1.4}.get(perk, 1.0)))
+	favor_done = _fulfilled(one, left)
+	if favor_done:
+		total += D.FAVOR_TIP
+		var count := SaveFile.stamp(save, favor)
+		var reward := count % D.STAMP_GOAL == 0
+		var msg := tr("도장 3개 · 지갑 +$200") if reward else tr("도장 %d/3") % (count % D.STAMP_GOAL)
+		fx.float_text(Vector2(180, 282), msg, Style.GOLD, 17)
 	tips += total
 	served += 1
 	line_up.append(true)
@@ -951,8 +1015,11 @@ func _goodbye(happy: bool) -> void:
 			fx.big_text(last_tip, 428, Color(1, 0.88, 0.42), 27)
 		SoundManager.play_coin()
 		_feed_cat()
-	stage.say(_who_name(), D.GHOST_LINES[1] if ghost and happy else (D.KING_LINES[1] if order["king"] and happy else (order["reg"]["story"][night][1] if story else (D.LINES_HAPPY if happy else D.LINES_ANGRY).pick_random())))
-	await _wait(1.5 if story else 0.45)
+	var farewell: String = D.GHOST_LINES[1] if ghost and happy else (D.KING_LINES[1] if order["king"] and happy else (order["reg"]["story"][night][1] if story else (D.LINES_HAPPY if happy else D.LINES_ANGRY).pick_random()))
+	if happy and favor_done and not story:
+		farewell = D.FAVORS[favor][1]
+	stage.say(_who_name(), farewell)
+	await _wait(1.5 if story else (0.68 if happy and favor_done else 0.45))
 	if my != run_id:
 		return
 	await stage.customer_out(happy, ghost).finished
