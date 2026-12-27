@@ -147,6 +147,7 @@ func _ready() -> void:
 	spill.acted.connect(_on_acted)
 	laser = Laser.new()
 	laser.world = world
+	guide.laser = laser
 	laser.pressed.connect(_on_pressed)
 	laser.swept.connect(_on_swept)
 	laser.lifted.connect(_on_lifted)
@@ -391,6 +392,7 @@ func _stop() -> void:
 		fever.stop()
 	laser.enabled = false
 	laser.cancel()
+	fx.beep_clear()
 	spill.clear()
 	guide.on = false
 	stage.customer_gone()
@@ -520,7 +522,7 @@ func _next_customer() -> void:
 
 func _pick_caption() -> String:
 	if tutorial:
-		return "바코드를 한 번에 쭉 이어 긁어요"
+		return "손을 떼지 말고 셋을 이어요"
 	if _cat_ready() and not seen.has("punch"):
 		seen["punch"] = true
 		return "고양이를 톡! 한꺼번에 찍어 줘요"
@@ -597,14 +599,20 @@ func _touched(p: Node2D, at: Vector2) -> bool:
 	best_chain = maxi(best_chain, chain)
 	laser.chain = chain
 	laser.kick()
+	if not tappy and not punching:
+		laser.mark_scan(p.position, at)
 	clock_running = not tutorial   # the very first customer waits as long as you need
-	guide.on = false
+	if tutorial and sold_now == 1:
+		stage.hush()
 	var tune: Array = _cfg()["tune"]
 	SoundManager.play_note(tune[(chain - 1) % tune.size()] + (12 if chain > tune.size() and chain <= tune.size() * 2 - 3 else 0), save["voice"])
-	SoundManager.haptic(12)
-	fx.ring(p.position, laser.color(), 34.0 + mini(chain, 8) * 6.0, 0.32)
+	var last: bool = not p.twin and spill.left() == 0
+	if not last:
+		SoundManager.haptic(mini(8 + chain * 2, 18))
+	fx.ring(p.position, laser.color(), 26.0 + mini(chain, 6) * 3.0, 0.2)
 	fx.spark(p.position, laser.color().lightened(0.3))
-	fx.beep_text(p.position + Vector2(0, -46), "삑" if chain == 1 else tr("삑 x%d") % chain, Color(0.75, 1, 0.85) if chain < 4 else Color(1, 0.88, 0.45), mini(16 + chain * 2, 30))
+	if not last and not order["basket"]:
+		fx.chain_badge(chain, laser.color())
 	if p.twin:
 		twin_t = true
 		spill.second_half(p)
@@ -760,7 +768,7 @@ func _mood_up() -> void:
 	var need := _need()
 	if heat >= need and not party_ready and fevers == 0:
 		party_ready = true
-		fx.big_text("마감 파티 확정!", 250, Color(1, 0.7, 0.9), 34)
+		fx.big_text("마감 파티 확정!", 106, Color(1, 0.7, 0.9), 23)
 		fx.confetti()
 		SoundManager.play_buy()
 	if party_ready and bot and party_at == 0:
@@ -790,7 +798,7 @@ func _goof(cost: float, weight: float) -> void:
 
 ## Something that must not be scanned: the stroke ends here.
 func _cut(at: Vector2, why: String, cost: float) -> bool:
-	laser.cut = true
+	laser.finish_line(false)
 	SoundManager.play_misread()
 	SoundManager.haptic(40)
 	fx.shake(0.4)
@@ -832,11 +840,14 @@ func _rage() -> void:
 
 func _on_lifted() -> void:
 	if not tappy and phase == "play":
+		if tutorial and chain > 0:
+			stage.caption("남은 바코드도 쭉 긁어요")
 		_end_stroke()
 
 
 ## A finished stroke pays the square of its length; where tapping is fine, every beep pays the same.
 func _end_stroke() -> void:
+	fx.beep_clear()
 	laser.chain = 0
 	if chain == 0:
 		return
@@ -847,16 +858,19 @@ func _end_stroke() -> void:
 		pay *= 2
 	cust_tip += pay
 	if chain > 1 and phase == "play":
-		fx.float_text(laser.at + Vector2(0, -70), "+$%d" % pay, Color(1, 0.85, 0.42), 20)
+		fx.float_text(Vector2(180, 314), "+$%d" % pay, Color(1, 0.85, 0.42), 18)
 	chain = 0
 
 
 func _paid() -> void:
 	phase = "leave"
 	clock_running = false
+	guide.on = false
 	_end_stroke()
 	var left := clampf(patience / patience_max, 0.0, 1.0)
 	var one := strokes <= 1 and mistakes == 0
+	laser.finish_line(one and not tappy and not punching)
+	SoundManager.haptic(32 if one else 14)
 	var note := ""
 	if one:
 		lines += 1
@@ -866,7 +880,7 @@ func _paid() -> void:
 		if angry > 0 and streak % HEAL_EVERY == 0:
 			angry -= 1
 			fx.float_text(Vector2(270, 60), "♥ +1", Color(1, 0.45, 0.65), 30)
-			fx.float_text(Vector2(180, 424), "하트 회복!", Color(1, 0.6, 0.78), 22)
+			fx.float_text(Vector2(180, 230), "하트 회복!", Color(1, 0.6, 0.78), 22)
 			SoundManager.play_buy()
 		if streak > 1:
 			note += " x%d" % streak
@@ -881,7 +895,7 @@ func _paid() -> void:
 		SoundManager.play_coin()
 	if order["toss"] and air > 0 and air == order["kinds"].size():
 		cust_tip += AIR_ALL
-		fx.float_text(Vector2(180, 424), tr("전부 공중에서! +$%d") % AIR_ALL, Color(0.55, 0.95, 1), 22)
+		fx.float_text(Vector2(180, 330), tr("전부 공중에서! +$%d") % AIR_ALL, Color(0.55, 0.95, 1), 22)
 		fx.confetti()
 	var quick := int(maxf(0.0, left - 0.35) * order["kinds"].size() * 12.0)
 	var total := int(round((cust_tip + quick) * float(order["reg"].get("tip", 2.0 if order["king"] else 1.0)) * {"giant": 1.15, "moon": 1.4}.get(perk, 1.0)))
@@ -895,10 +909,9 @@ func _paid() -> void:
 	stage.caption("")
 	stage.mood("happy")
 	if note != "":
-		fx.big_text(note, 478, Color(1, 0.88, 0.42), 40 if streak < 2 else 36)
-	fx.beep_clear()
+		fx.line_finish(note, total, spill.area.get_center().y - 48.0)
 	stage.hush()
-	last_tip = "+$%d" % total + ("  " + tr("(빨라요!)") if left > 0.7 else "")
+	last_tip = "" if one else "+$%d" % total + ("  " + tr("(빨라요!)") if left > 0.7 else "")
 	var night_story: int = night if order["ghost"] or order["who"]["kind"] == "story" else 0
 	match SaveFile.meet(save, 8 if order["ghost"] else look, one, night_story):
 		"new": _book_news("도감에 새 손님!")
@@ -934,7 +947,8 @@ func _goodbye(happy: bool) -> void:
 		if my != run_id:
 			return
 		stage.tips = tips   # the money comes when the bag goes over
-		fx.big_text(last_tip, 478, Color(1, 0.88, 0.42), 27)
+		if last_tip != "":
+			fx.big_text(last_tip, 428, Color(1, 0.88, 0.42), 27)
 		SoundManager.play_coin()
 		_feed_cat()
 	stage.say(_who_name(), D.GHOST_LINES[1] if ghost and happy else (D.KING_LINES[1] if order["king"] and happy else (order["reg"]["story"][night][1] if story else (D.LINES_HAPPY if happy else D.LINES_ANGRY).pick_random())))
@@ -1010,6 +1024,7 @@ func _walk_out() -> void:
 	chain = 0
 	_mood_up()
 	laser.cancel()
+	fx.beep_clear()
 	laser.chain = 0
 	guide.on = false
 	spill.clear()

@@ -24,6 +24,8 @@ var page: Control
 var theme_ui: Theme
 var _t: float = 0.0
 var _dance_t: float = 0.0
+var _web_size := Vector2.ZERO
+var _web_inset := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -51,6 +53,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	if mode == "title":
+		_layout_title()
 		logo.rotation = 0.03 * sin(_t * PI)
 		logo.scale = Vector2.ONE * _logo_k * (1.0 + 0.02 * absf(sin(_t * TAU)))
 		tap_label.modulate.a = 0.55 + 0.45 * absf(sin(_t * 2.4))
@@ -85,10 +88,19 @@ func visible_rect() -> Rect2:
 	var vp := get_viewport_rect().size
 	var top_left := get_canvas_transform().affine_inverse() * Vector2.ZERO
 	var r := Rect2(top_left, vp / get_canvas_transform().get_scale())
-	if OS.has_feature("mobile"):
+	if OS.has_feature("web"):
+		if _web_size != vp:
+			_web_size = vp
+			var margins = JavaScriptBridge.eval("window.martInsets ? window.martInsets() : '0,0'", true)
+			if margins is String:
+				var parts := str(margins).split(",")
+				_web_inset = Vector2(float(parts[0]), float(parts[1]))
+		r.position.y += r.size.y * _web_inset.x
+		r.size.y *= 1.0 - _web_inset.x - _web_inset.y
+	elif OS.has_feature("mobile"):
 		var safe := Rect2(DisplayServer.get_display_safe_area())
 		var win := Vector2(DisplayServer.window_get_size())
-		if win.y > 0:
+		if win.y > 0 and safe.has_area() and safe.end.y <= win.y:
 			var k := r.size.y / win.y
 			r.position.y += safe.position.y * k
 			r.size.y -= (safe.position.y + (win.y - safe.end.y)) * k
@@ -119,6 +131,14 @@ func backdrop() -> void:
 var _logo_k: float = 0.4
 
 
+func _layout_title() -> void:
+	var bottom := bottom_y()
+	tap_label.position.y = bottom - 57.0
+	var room := tap_label.position.y - 315.0
+	_logo_k = minf(330.0 / logo.texture.get_width(), room / logo.texture.get_height())
+	logo.position = Vector2(180, minf(448.0, tap_label.position.y - 24.0 - _logo_k * logo.texture.get_height() * 0.52))
+
+
 func show_title() -> void:
 	_base(0.0, true)
 	mode = "title"
@@ -126,10 +146,8 @@ func show_title() -> void:
 	_dance_t = 0.0
 	tap_label.visible = true
 	tap_label.text = "탭해서 출근하기" if not bool(main.save["opening_seen"]) else "탭해서 이어하기"
-	tap_label.position.y = bottom_y() - 74.0
 	logo.texture = load("res://assets/ui/logo_%s.png" % ("ko" if TranslationServer.get_locale().begins_with("ko") else "en"))
-	_logo_k = 330.0 / logo.texture.get_width()
-	logo.position = Vector2(180, 448)
+	_layout_title()
 	logo.modulate.a = 0.0
 	create_tween().tween_property(logo, "modulate:a", 1.0, 0.5)
 
@@ -166,7 +184,7 @@ func show_opening() -> void:
 	skip.theme = theme_ui
 	skip.add_theme_font_size_override("font_size", 13)
 	skip.position = Vector2(262, top + 6)
-	skip.size = Vector2(90, 38)
+	skip.size = Vector2(90, 44)
 	skip.pressed.connect(_finish_opening)
 	opening_root.add_child(skip)
 	var tex: Texture2D = load(OPENING[0][0])   # fit three panels and captions under the button

@@ -20,8 +20,8 @@ const THEMES := [
 	{"wash": Color(1.0, 1.3, 1.3), "counter": Color(0.34, 0.45, 0.74), "air": "snow"},
 	{"wash": Color(1.6, 0.9, 0.55), "counter": Color(0.52, 0.28, 0.24), "air": "leaves"},
 ]
-const BAG_AT := Vector2(312, 336)     # the paper bag stands here; scanned things drop in
-const HAND_AT := Vector2(182, 372)    # ... and is pushed over to the customer
+const BAG_AT := Vector2(303, 327)     # the paper bag stands here; scanned things drop in
+const HAND_AT := Vector2(222, 342)    # ... and is pushed over to the customer
 const CAT_AT := Vector2(40, 338)
 
 var cam: Camera3D
@@ -97,7 +97,7 @@ func _ready() -> void:
 		d.visible = false
 		add_child(d)
 		dancers.append(d)
-	bag = _model(Goods.bag(), at(BAG_AT), Vector3.ZERO)
+	bag = _model(Goods.bag(), _bag_base(BAG_AT), Vector3.ZERO)
 	bag.visible = false
 	cat = Cat.new()
 	cat.position = at(CAT_AT)
@@ -231,7 +231,7 @@ func _process(delta: float) -> void:
 		_bag_to = customer.global_position + Vector3(1.0 * customer.scale.x, 1.28, 1.05)
 	bag.position = _bag_to if _carried and bag.position.distance_to(_bag_to) < 0.4 else bag.position.lerp(_bag_to, ease)
 	bag.rotation.z = 0.12 * sin(beat * PI * 2.0) if _carried else 0.0
-	bag.scale = Vector3(1.0 + 0.06 * _bag_kick, 1.0 - 0.09 * _bag_kick, 1.0 + 0.06 * _bag_kick) * maxf(_bag_size, 0.01)
+	bag.scale = Vector3(1.0 + 0.025 * _bag_kick, 1.0 - 0.04 * _bag_kick, 1.0 + 0.025 * _bag_kick) * maxf(_bag_size, 0.01)
 
 
 ## Sharp phones have far more pixels than these soft shapes need: the 3D picture is drawn at most
@@ -263,13 +263,19 @@ func kick_basket() -> void:
 
 # ---------------------------------------------------------------- the paper bag
 
+## Product origins sit at the barcode. The bag mesh starts at its bottom seam.
+func _bag_base(point: Vector2) -> Vector3:
+	var ray := _ray(point)
+	return EYE + ray * ((0.035 - EYE.y) / ray.y)
+
+
 ## A fresh empty bag for the next customer.
 func new_bag() -> void:
 	_carried = false
-	_bag_to = at(BAG_AT)
+	_bag_to = _bag_base(BAG_AT)
 	bag.position = _bag_to
 	_bag_size = 0.0
-	_bag_size_to = 1.0
+	_bag_size_to = 0.86
 	bag.visible = true
 
 
@@ -280,7 +286,7 @@ func hide_bag() -> void:
 
 ## Just above the opening, and down inside: the way a scanned thing goes.
 func bag_mouth() -> Vector3:
-	return bag.position + Vector3(0, 1.3, 0)
+	return bag.position + Vector3(0, 0.94, 0)
 
 
 func bag_floor() -> Vector3:
@@ -294,7 +300,7 @@ func packed() -> void:
 
 ## Paid: the bag is pushed over to the customer.
 func hand_over() -> void:
-	_bag_to = at(HAND_AT)
+	_bag_to = _bag_base(HAND_AT)
 	SoundManager.play_whoosh()
 
 

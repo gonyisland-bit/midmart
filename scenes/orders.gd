@@ -24,6 +24,8 @@ static func schedule(night: int, total: int) -> Array:
 	for s in D.STORY.get(night, []):
 		place.call(float(s[1]), {"kind": "story", "r": s[0]})
 		used[s[0]] = true
+	if night == 1:
+		plan[0] = {"kind": "random", "look": D.RANDOM_LOOKS.pick_random()}
 	var others := range(D.REGULARS.size()).filter(func(r): return not used.has(r) and int(D.REGULARS[r].get("from", 1)) <= night)
 	others.shuffle()
 	for i in total:
@@ -68,6 +70,9 @@ static func make(i: int, night: int, c: Dictionary, planned: Array, rng: RandomN
 		who = {"kind": "random", "look": 7 if style == "drip" else 6}
 	if king:
 		style = "crowd"
+	if night == 1 and i == 0:
+		style = "grid"
+		n = 3
 	_last_style = style
 	var act: bool = style in ACTS
 	var special: bool = style in ["flood", "basket", "crowd"]

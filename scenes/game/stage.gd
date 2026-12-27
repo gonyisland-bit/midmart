@@ -153,8 +153,8 @@ func _build_hud() -> void:
 	var b := Button.new()
 	b.theme = Style.theme()
 	b.text = "II"
-	b.position = Vector2(315, 4)
-	b.size = Vector2(38, 36)
+	b.position = Vector2(311, 1)
+	b.size = Vector2(44, 44)
 	b.add_theme_font_size_override("font_size", 13)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func(): pause_pressed.emit())

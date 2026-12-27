@@ -33,7 +33,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 subprocess.run([GODOT, "--headless", "--path", str(ROOT), "--import"], check=True, capture_output=True)
 r = subprocess.run([GODOT, "--headless", "--path", str(ROOT), "--export-release", "Web", str(OUT / "index.html")],
                    capture_output=True, text=True)
-if r.returncode != 0 or not (OUT / "index.pck").exists():
+if r.returncode != 0 or "SCRIPT ERROR:" in r.stderr or not (OUT / "index.pck").exists():
     print(r.stdout[-3000:], r.stderr[-3000:])
     sys.exit("export failed")
 

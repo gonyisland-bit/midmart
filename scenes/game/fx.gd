@@ -2,6 +2,8 @@ extends Node2D
 ## Juice helpers: floating text, sparks, hit-stop. The camera only moves a hair, and only for a fist on the
 ## counter, a mistake or the fever: shaking on every beep made people dizzy.
 
+const Style := preload("res://scenes/style.gd")
+
 var cam: Camera2D
 var world: Node3D             # shakes along
 var shake_enabled: bool = true
@@ -45,10 +47,48 @@ func beep_clear() -> void:
 		_beep.queue_free()
 
 
-func beep_text(pos: Vector2, text: String, color: Color, fs: int) -> void:
+func chain_badge(count: int, tint: Color) -> void:
 	beep_clear()
-	float_text(pos, text, color, fs)
-	_beep = get_child(-1)
+	var ink := Style.GOLD if count >= 4 else tint.lightened(0.65)
+	_beep = label(tr("삑 x%d") % count, Vector2(137, 306), 17, ink, 86, HORIZONTAL_ALIGNMENT_CENTER)
+	_beep.add_theme_stylebox_override("normal", Style.box(Style.INK, 14, 4, 0))
+	_beep.add_theme_constant_override("outline_size", 0)
+	_beep.pivot_offset = Vector2(43, 14)
+	_beep.scale = Vector2.ONE * 1.15
+	add_child(_beep)
+	var tw := _beep.create_tween()
+	tw.tween_property(_beep, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_beep, "modulate:a", 0.0, 0.18).set_delay(0.55)
+	tw.tween_callback(_beep.queue_free)
+
+
+func line_finish(note: String, total: int, y: float) -> void:
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_stylebox_override("panel", Style.box(Style.INK, 24, 8, 0, 4))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
+	badge.add_child(row)
+	var title := label(note, Vector2.ZERO, 23, Style.CREAM)
+	title.add_theme_constant_override("outline_size", 0)
+	row.add_child(title)
+	var amount := label("+$%d" % total, Vector2.ZERO, 19, Style.INK)
+	amount.add_theme_stylebox_override("normal", Style.box(Style.GOLD, 16, 6, 0))
+	amount.add_theme_constant_override("outline_size", 0)
+	row.add_child(amount)
+	add_child(badge)
+	badge.reset_size()
+	badge.pivot_offset = badge.size * 0.5
+	badge.position = Vector2(180, y) - badge.pivot_offset
+	var target := Vector2.ONE * minf(1.0, 316.0 / badge.size.x)
+	badge.scale = target * 0.7
+	var tw := badge.create_tween()
+	tw.tween_property(badge, "scale", target, 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.5)
+	tw.tween_property(badge, "modulate:a", 0.0, 0.16)
+	tw.parallel().tween_property(badge, "position:y", badge.position.y - 15, 0.16)
+	tw.tween_callback(badge.queue_free)
 
 
 func spark(pos: Vector2, color := Color(0.7, 1, 0.75)) -> void:

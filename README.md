@@ -5,6 +5,8 @@
 **폰에서 바로 하기:** https://midmart.vercel.app
 
 ## 하는 법: 한 줄 삑!
+- 첫 손님은 나란히 놓인 상품 세 개로 시작해요. 노란 원을 따라 왼쪽이나 오른쪽에서 출발해 보세요. 손가락을 뗐다면 남은 상품만 이어도 돼요.
+- 한 줄로 끝내면 선이 금색으로 빛나고 이번 손님에게 받은 팁이 표시됩니다.
 - 화면을 누른 채 **손을 떼지 말고** 바코드를 쭉 이어 긁으면 삑삑삑! 길게 이을수록 팁이 커져요(이은 개수 × 개수 × $3). 전부 한 번에 이으면 **한 줄 삑!** 보너스.
 - 손님마다 달라요: 하은은 물건을 우르르 쏟고(톡톡 **연타**), 박 할아버지는 아주 천천히 꺼내니 **바구니를 톡톡** 쳐서 털고(꺼내느라 계산대가 빈 동안은 인내심이 안 닳고, 톡톡 치면 기분이 풀려요), 소라는 하트·별 모양으로, 미나는 줄 맞춰 놓아요. 유나는 **셀카** 찍느라 물건 자리를 바꾸고, 꼬마 도윤은 과자를 **몰래 더 올리고**, 축구 삼총사는 셋이서 한꺼번에 쏟아요(큰 연타).
 - 가끔 섞여 오는 물건: **황금 삼각김밥**(파티 게이지가 확 참), **흔들린 콜라**(건드리면 한 번 도망), **반값 딱지**(먼저 찍으면 첫 줄 팁 2배).
@@ -69,3 +71,16 @@ git add -A && git commit -m "웹 빌드" && git push
 ```
 godot --headless --path . --export-release "Windows Desktop" build/MidnightMartBeep.exe
 ```
+
+### iPhone · iPad 공용 앱
+
+P14부터 본 게임은 iOS와 iPadOS 16 이상, 세로 화면을 기준으로 개발합니다. 웹 빌드는 같은 게임의 미리보기와 배포용입니다. iOS 내보내기에는 macOS, Xcode, Godot 4.7.2 iOS 템플릿, Python fonttools가 필요합니다.
+
+```bash
+python3 tools/build_ios.py
+xcodebuild -project build/ios/MidnightMartBeep.xcodeproj -scheme MidnightMartBeep -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/ios-derived CODE_SIGNING_ALLOWED=NO build
+```
+
+- 생성 경로는 `build/ios/MidnightMartBeep.xcodeproj`입니다. 재생성 시 Xcode에서 수동으로 바꾼 설정은 덮어쓰므로 소스 설정은 `export_presets.cfg`에서 관리합니다.
+- 임시 번들 ID는 `com.gonyisland.midnightmartbeep`입니다. 실제 배포 전에 등록된 앱 ID에 맞추고, 환경 변수 `APPLE_TEAM_ID`를 지정하거나 Xcode에서 팀을 선택하세요. 서명과 App Store 업로드는 자동으로 수행하지 않습니다.
+- 두 기기에서 시작 문구 여백, 안전 영역, 양방향 첫 줄, 두 번째 손가락 입력, 일시정지와 복귀, 봉투와 마지막 팁, 소리와 진동을 확인합니다. 화면 검토는 기본적으로 헤드리스에서 진행합니다.

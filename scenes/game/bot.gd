@@ -104,8 +104,14 @@ func _process(delta: float) -> void:
 		elif _idle > 1.6:
 			if main.night >= last:
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(main.save_path))
-				get_tree().quit()
 				set_process(false)
+				# Let the mix thread release pending voices before quitting a fast simulation.
+				for player in SoundManager.players + main.audio.layers + [main.audio.rain]:
+					player.stop()
+				var deadline := Time.get_ticks_msec() + 180
+				while Time.get_ticks_msec() < deadline:
+					await get_tree().process_frame
+				get_tree().quit()
 			else:
 				main.show_night_intro(main.night + 1)
 	elif main.state == "serving":

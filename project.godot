@@ -12,6 +12,7 @@ config_version=5
 
 config/name="Midnight Mart: Beep!"
 run/main_scene="res://scenes/shift.tscn"
+config/version="1.0.0"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.145, 0.086, 0.302, 1)

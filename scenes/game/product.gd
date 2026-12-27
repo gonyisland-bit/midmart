@@ -248,7 +248,7 @@ func _update() -> void:
 		_pupils[i].position = Vector3(f[2] * (i * 2 - 1) + look.x * 0.045, f[1] - look.y * 0.045, f[0] + 0.02)
 
 
-## Beep! It hops up and drops into the paper bag.
+## Shrink as soon as the scan registers, leaving the next barcode clear.
 func scan() -> void:
 	done = true
 	vel = Vector2.ZERO
@@ -266,18 +266,14 @@ func _process(delta: float) -> void:
 	if _bag_t < 0.0:
 		return
 	_bag_t += delta
-	var up := clampf(_bag_t / 0.14, 0.0, 1.0)
-	var go := clampf((_bag_t - 0.14) / 0.3, 0.0, 1.0)
-	var top := _at0 + Vector3(0, 0.6, 0.1)
-	var over := clampf(go / 0.7, 0.0, 1.0)   # first above the opening, then straight down
-	var down := clampf((go - 0.7) / 0.3, 0.0, 1.0)
-	if go <= 0.0:
-		_model.position = _at0.lerp(top, 1.0 - pow(1.0 - up, 2.0))
-	else:
-		_model.position = top.lerp(world.bag_mouth(), smoothstep(0.0, 1.0, over)).lerp(world.bag_floor(), down * down) + Vector3(0, 0.35 * sin(over * PI), 0)
+	var over := smoothstep(0.0, 0.23, _bag_t)
+	var down := smoothstep(0.23, 0.33, _bag_t)
+	var mouth: Vector3 = world.bag_mouth()
+	_model.position = _at0.lerp(mouth, over).lerp(world.bag_floor(), down)
+	_model.position.y += 0.16 * sin(over * PI)
 	_model.rotation = Vector3(LEAN * (1.0 - over), 0, _model.rotation.z)
-	var s := _size0 * (1.0 + 0.2 * sin(up * PI * 0.8)) * lerpf(1.0, 0.36 / _size0, go)
-	_model.scale = Vector3.ONE * s
-	if go >= 1.0:
+	var s := lerpf(_size0, 0.28, smoothstep(0.0, 0.12, _bag_t))
+	_model.scale = Vector3.ONE * s * (1.0 - 0.7 * down)
+	if down >= 1.0:
 		world.packed()
 		queue_free()
